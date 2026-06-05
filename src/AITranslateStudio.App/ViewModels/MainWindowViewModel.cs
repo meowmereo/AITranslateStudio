@@ -1,4 +1,5 @@
 using AITranslateStudio.App.Services;
+using AITranslateStudio.Application.Chapters;
 using AITranslateStudio.Application.Importing;
 using AITranslateStudio.Application.Projects;
 using AITranslateStudio.Application.Settings;
@@ -45,6 +46,7 @@ public partial class MainWindowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(WindowTitle))]
     [NotifyCanExecuteChangedFor(nameof(ImportSourceFilesCommand))]
     [NotifyCanExecuteChangedFor(nameof(ImportSourceFolderCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RefreshChapterCatalogCommand))]
     private ProjectWorkspace? _currentProject;
 
     [ObservableProperty]
@@ -53,6 +55,7 @@ public partial class MainWindowViewModel : ObservableObject
     private ImportResult? _lastImportResult;
 
     private readonly IProjectService _projectService;
+    private readonly IChapterService _chapterService;
     private readonly ISourceImportService _sourceImportService;
     private readonly IProjectDialogService _projectDialogService;
     private readonly IAppSettingsService _settingsService;
@@ -61,16 +64,20 @@ public partial class MainWindowViewModel : ObservableObject
         INavigationService navigationService,
         IThemeService themeService,
         IProjectService projectService,
+        IChapterService chapterService,
         ISourceImportService sourceImportService,
         IProjectDialogService projectDialogService,
         IAppSettingsService settingsService)
     {
         _projectService = projectService;
+        _chapterService = chapterService;
         _sourceImportService = sourceImportService;
         _projectDialogService = projectDialogService;
         _settingsService = settingsService;
         Pages = new ObservableCollection<ShellPageViewModel>(navigationService.CreateMilestonePages());
         RecentProjects = [];
+        Chapters = [];
+        ChapterWarnings = [];
         CurrentPage = Pages[0];
         themeService.Apply(AppTheme.Dark);
     }
@@ -78,6 +85,10 @@ public partial class MainWindowViewModel : ObservableObject
     public ObservableCollection<ShellPageViewModel> Pages { get; }
 
     public ObservableCollection<RecentProjectInfo> RecentProjects { get; }
+
+    public ObservableCollection<ChapterRowViewModel> Chapters { get; }
+
+    public ObservableCollection<ChapterWarningRowViewModel> ChapterWarnings { get; }
 
     public string WindowTitle => CurrentProject is null
         ? ProductInfo.Name
@@ -111,6 +122,16 @@ public partial class MainWindowViewModel : ObservableObject
         ? Visibility.Visible
         : Visibility.Collapsed;
 
+    public Visibility ChapterCatalogVisibility => IsChaptersPage ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility ChapterWarningsVisibility => IsChaptersPage && ChapterWarnings.Count > 0
+        ? Visibility.Visible
+        : Visibility.Collapsed;
+
+    public Visibility ChapterEmptyVisibility => IsChaptersPage && Chapters.Count == 0
+        ? Visibility.Visible
+        : Visibility.Collapsed;
+
     public string ImportSummaryText => LastImportResult is null
         ? string.Empty
         : $"Imported {LastImportResult.ImportedCount} chapter file(s). Skipped {LastImportResult.SkippedCount} item(s).";
@@ -118,6 +139,8 @@ public partial class MainWindowViewModel : ObservableObject
     private bool IsProjectsPage => string.Equals(CurrentPage.Title, "Projects", StringComparison.Ordinal);
 
     private bool IsImportPage => string.Equals(CurrentPage.Title, "Import", StringComparison.Ordinal);
+
+    private bool IsChaptersPage => string.Equals(CurrentPage.Title, "Chapters", StringComparison.Ordinal);
 
     private bool HasCurrentProject => CurrentProject is not null;
 
@@ -136,10 +159,18 @@ public partial class MainWindowViewModel : ObservableObject
         CurrentPage = page;
         OnPropertyChanged(nameof(ImportActionsVisibility));
         OnPropertyChanged(nameof(ImportSummaryVisibility));
+        OnPropertyChanged(nameof(ChapterCatalogVisibility));
+        OnPropertyChanged(nameof(ChapterWarningsVisibility));
+        OnPropertyChanged(nameof(ChapterEmptyVisibility));
 
         if (IsProjectsPage)
         {
             _ = RefreshRecentProjectsAsync();
+        }
+
+        if (IsChaptersPage && CurrentProject is not null)
+        {
+            _ = RefreshChapterCatalogAsync();
         }
     }
 
@@ -328,12 +359,56 @@ public partial class MainWindowViewModel : ObservableObject
         {
             LastImportResult = await _sourceImportService.ImportAsync(new ImportSourceRequest(CurrentProject, sourcePaths));
             NavigateTo("Import");
+            await LoadChapterCatalogAsync();
             _projectDialogService.ShowInfo(ImportSummaryText, "Import Source");
         }
         catch (Exception ex)
         {
             _projectDialogService.ShowError(ex.Message, "Import Source Failed");
         }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task RefreshChapterCatalogAsync()
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await LoadChapterCatalogAsync();
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Refresh Chapters Failed");
+        }
+    }
+
+    private async Task LoadChapterCatalogAsync()
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        var catalog = await _chapterService.LoadCatalogAsync(CurrentProject);
+        Chapters.Clear();
+        ChapterWarnings.Clear();
+
+        foreach (var chapter in catalog.Chapters)
+        {
+            Chapters.Add(new ChapterRowViewModel(chapter));
+        }
+
+        foreach (var warning in catalog.Warnings)
+        {
+            ChapterWarnings.Add(new ChapterWarningRowViewModel(warning));
+        }
+
+        OnPropertyChanged(nameof(ChapterWarningsVisibility));
+        OnPropertyChanged(nameof(ChapterEmptyVisibility));
     }
 
     private void NavigateTo(string title)

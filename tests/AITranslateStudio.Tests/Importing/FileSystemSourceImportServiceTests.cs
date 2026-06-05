@@ -2,6 +2,9 @@ using AITranslateStudio.Application.Importing;
 using AITranslateStudio.Application.Projects;
 using AITranslateStudio.Core.Projects;
 using AITranslateStudio.Infrastructure.Importing;
+using DocumentFormat.OpenXml;
+using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Wordprocessing;
 using FluentAssertions;
 using System.IO.Compression;
 using System.Text;
@@ -65,6 +68,113 @@ public sealed class FileSystemSourceImportServiceTests
     }
 
     [Fact]
+    public async Task ImportAsync_Should_ImportMarkdownAndSkipUnsupportedFiles()
+    {
+        var root = CreateProjectRoot();
+        var markdownFile = Path.Combine(Path.GetTempPath(), $"source-{Guid.NewGuid():N}.markdown");
+        var unsupportedFile = Path.Combine(Path.GetTempPath(), $"cover-{Guid.NewGuid():N}.png");
+        await File.WriteAllTextAsync(markdownFile, "# Chapter\n\nContent");
+        await File.WriteAllBytesAsync(unsupportedFile, [1, 2, 3]);
+
+        try
+        {
+            var service = new FileSystemSourceImportService();
+            var workspace = CreateWorkspace(root);
+
+            var result = await service.ImportAsync(new ImportSourceRequest(workspace, [markdownFile, unsupportedFile]));
+
+            result.ImportedCount.Should().Be(1);
+            result.SkippedCount.Should().Be(1);
+            (await File.ReadAllTextAsync(Path.Combine(root, "source", "chapters", "0001.txt"))).Should().Contain("# Chapter");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+            File.Delete(markdownFile);
+            File.Delete(unsupportedFile);
+        }
+    }
+
+    [Fact]
+    public async Task ImportAsync_Should_ImportFolderRecursively()
+    {
+        var root = CreateProjectRoot();
+        var sourceFolder = Path.Combine(Path.GetTempPath(), $"source-folder-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Combine(sourceFolder, "nested"));
+        await File.WriteAllTextAsync(Path.Combine(sourceFolder, "001.txt"), "First");
+        await File.WriteAllTextAsync(Path.Combine(sourceFolder, "nested", "002.md"), "Second");
+
+        try
+        {
+            var service = new FileSystemSourceImportService();
+            var workspace = CreateWorkspace(root);
+
+            var result = await service.ImportAsync(new ImportSourceRequest(workspace, [sourceFolder]));
+
+            result.ImportedCount.Should().Be(2);
+            File.Exists(Path.Combine(root, "source", "chapters", "0001.txt")).Should().BeTrue();
+            File.Exists(Path.Combine(root, "source", "chapters", "0002.txt")).Should().BeTrue();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+            Directory.Delete(sourceFolder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ImportAsync_Should_ImportDocx()
+    {
+        var root = CreateProjectRoot();
+        var docxPath = Path.Combine(Path.GetTempPath(), $"source-{Guid.NewGuid():N}.docx");
+        CreateDocx(docxPath, "Paragraph one", "Paragraph two");
+
+        try
+        {
+            var service = new FileSystemSourceImportService();
+            var workspace = CreateWorkspace(root);
+
+            var result = await service.ImportAsync(new ImportSourceRequest(workspace, [docxPath]));
+
+            result.ImportedCount.Should().Be(1);
+            var chapterText = await File.ReadAllTextAsync(Path.Combine(root, "source", "chapters", "0001.txt"));
+            chapterText.Should().Contain("Paragraph one");
+            chapterText.Should().Contain("Paragraph two");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+            File.Delete(docxPath);
+        }
+    }
+
+    [Fact]
+    public async Task ImportAsync_Should_ImportEpubHtmlContent()
+    {
+        var root = CreateProjectRoot();
+        var epubPath = Path.Combine(Path.GetTempPath(), $"source-{Guid.NewGuid():N}.epub");
+        CreateEpub(epubPath);
+
+        try
+        {
+            var service = new FileSystemSourceImportService();
+            var workspace = CreateWorkspace(root);
+
+            var result = await service.ImportAsync(new ImportSourceRequest(workspace, [epubPath]));
+
+            result.ImportedCount.Should().Be(1);
+            var chapterText = await File.ReadAllTextAsync(Path.Combine(root, "source", "chapters", "0001.txt"));
+            chapterText.Should().Contain("EPUB Title");
+            chapterText.Should().Contain("Body & text");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+            File.Delete(epubPath);
+        }
+    }
+
+    [Fact]
     public async Task ImportAsync_Should_ImportSupportedZipEntriesAndSkipUnsupportedEntries()
     {
         var root = CreateProjectRoot();
@@ -106,6 +216,23 @@ public sealed class FileSystemSourceImportServiceTests
     private static ProjectWorkspace CreateWorkspace(string root)
     {
         return new ProjectWorkspace(root, new ProjectMetadata { Title = "Import Test" });
+    }
+
+    private static void CreateDocx(string path, params string[] paragraphs)
+    {
+        using var document = WordprocessingDocument.Create(path, WordprocessingDocumentType.Document);
+        var mainPart = document.AddMainDocumentPart();
+        mainPart.Document = new Document(new Body(paragraphs.Select(text => new Paragraph(new Run(new Text(text))))));
+    }
+
+    private static void CreateEpub(string path)
+    {
+        using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
+        var entry = archive.CreateEntry("OEBPS/chapter01.xhtml");
+
+        using var stream = entry.Open();
+        using var writer = new StreamWriter(stream, new UTF8Encoding(false));
+        writer.Write("<html><body><h1>EPUB Title</h1><p>Body &amp; text</p></body></html>");
     }
 
     private static string CreateProjectRoot()

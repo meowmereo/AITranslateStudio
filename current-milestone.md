@@ -6,23 +6,24 @@ Active
 
 ---
 
-# Milestone 3 — Import System
+# Milestone 4 — Chapter Manager
 
 ## Goal
 
-Implement the source import foundation for project-based novel translation.
+Implement chapter discovery and preview for imported source content.
 
 At the end of this milestone:
 
-* Users can import supported source formats into an open project
-* Supported source files are copied or extracted into the project workspace
-* Imported text is normalized consistently
-* Imported source chapters are frozen as original source data
-* Import summaries are shown to the user
-* Unsupported files are skipped safely
-* Import code is isolated behind application interfaces
+* Imported source files become ordered chapters
+* Chapter order is detected from filename numbers when possible
+* Chapter titles are detected from the first meaningful line
+* Merged chapter patterns can be detected and split
+* Duplicate chapter numbers are reported
+* Missing chapter numbers are reported
+* Users can preview the table of contents before confirming
+* Manual rename/reorder basics exist
 
-No chapter manager, translation, dictionary engine, queue execution, review, or export features should be implemented yet.
+No translation, dictionary engine, segment engine, queue execution, review, or export features should be implemented yet.
 
 ---
 
@@ -31,41 +32,33 @@ No chapter manager, translation, dictionary engine, queue execution, review, or 
 Allowed:
 
 ```text
-Import Interfaces
+Chapter Model
 
-TXT Importer
+Chapter Discovery
 
-Markdown Importer
+Filename Number Detection
 
-DOCX Importer
+First Line Title Detection
 
-EPUB Importer
+Merged Chapter Pattern Detection
 
-Folder Import
+TOC Preview
 
-ZIP Import
+Duplicate Chapter Detection
 
-7Z Import
+Missing Chapter Warning
 
-Encoding Detection / Basic Handling
+Manual Rename Basics
 
-Newline and BOM Normalization
-
-Import Summary
-
-Source File Freezing
+Manual Reorder Basics
 ```
 
 Not Allowed:
 
 ```text
-Chapter Manager
-
-Chapter Reordering
-
-Chapter Rename Workflow
-
 Translation Logic
+
+Segment Engine
 
 Dictionary Engine
 
@@ -82,66 +75,54 @@ Infrastructure and placeholders may be created where necessary.
 
 ---
 
-# Required Project Import Targets
+# Source Input
 
-Imported source material should be stored under the project workspace:
+Chapter manager reads normalized source files from:
 
 ```text
 NovelName.ntproj/
-├─ source/
-│  ├─ chapters/
-│  └─ original_import/
-└─ work/
-   └─ cache/
+└─ source/
+   └─ chapters/
+      ├─ 0001.txt
+      ├─ 0002.txt
+      └─ 0003.txt
 ```
-
-`source/original_import/` preserves the imported originals.
-
-`source/chapters/` stores normalized source text for later chapter management and segmentation.
 
 ---
 
 # Definition of Done
 
-Milestone 3 is complete when:
+Milestone 4 is complete when:
 
 ```text
 Solution Builds
 
 Tests Execute Successfully
 
-User Can Import TXT
+Imported Files Become Ordered Chapters
 
-User Can Import Markdown
+Chapter Titles Are Detected
 
-User Can Import DOCX
+Duplicate Chapter Numbers Are Reported
 
-User Can Import EPUB
+Missing Chapter Numbers Are Reported
 
-User Can Import A Folder
+Merged Text Can Be Split Into Chapters
 
-User Can Import ZIP Archives
+User Can Preview Chapters Before Confirming
 
-User Can Import 7Z Archives
-
-Unsupported Files Are Skipped Safely
-
-Imported Text Is Normalized
-
-Import Summary Is Shown
-
-Source Originals Are Preserved
+Manual Rename/Reorder Basics Exist
 ```
 
 ---
 
 # Next Milestone
 
-After Milestone 3:
+After Milestone 4:
 
 ```text
-Milestone 4
-Chapter Manager
+Milestone 5
+Segment Engine
 ```
 
-Do not begin Milestone 4 until Milestone 3 is fully complete and stable.
+Do not begin Milestone 5 until Milestone 4 is fully complete and stable.
