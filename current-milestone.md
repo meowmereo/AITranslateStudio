@@ -6,24 +6,25 @@ Active
 
 ---
 
-# Milestone 4 — Chapter Manager
+# Milestone 5 — Segment Engine
 
 ## Goal
 
-Implement chapter discovery and preview for imported source content.
+Implement deterministic source chapter segmentation for reliable translation jobs.
 
 At the end of this milestone:
 
-* Imported source files become ordered chapters
-* Chapter order is detected from filename numbers when possible
-* Chapter titles are detected from the first meaningful line
-* Merged chapter patterns can be detected and split
-* Duplicate chapter numbers are reported
-* Missing chapter numbers are reported
-* Users can preview the table of contents before confirming
-* Manual rename/reorder basics exist
+* Chapters can be split into ordered segments
+* Segment splitting is token-aware using provider-independent estimation
+* Paragraph boundaries are preferred
+* Sentence boundaries are used for large paragraphs
+* Forced splitting is used only when necessary
+* Segment settings support target tokens, maximum tokens, and optional overlap context
+* Segment plans are stored under `work/segments`
+* Segment preview is available in the app
+* Translated segment files can be merged back in order
 
-No translation, dictionary engine, segment engine, queue execution, review, or export features should be implemented yet.
+No provider implementation, translation queue execution, dictionary engine, AI review, or export features should be implemented yet.
 
 ---
 
@@ -32,39 +33,37 @@ No translation, dictionary engine, segment engine, queue execution, review, or e
 Allowed:
 
 ```text
-Chapter Model
+Segment Model
 
-Chapter Discovery
+Segment Settings
 
-Filename Number Detection
+Token Estimation
 
-First Line Title Detection
+Paragraph Split
 
-Merged Chapter Pattern Detection
+Sentence Split
 
-TOC Preview
+Forced Split
 
-Duplicate Chapter Detection
+Optional Overlap Context
 
-Missing Chapter Warning
+Segment Plan Storage
 
-Manual Rename Basics
+Segment Preview
 
-Manual Reorder Basics
+Translated Segment Merge
 ```
 
 Not Allowed:
 
 ```text
-Translation Logic
-
-Segment Engine
-
-Dictionary Engine
-
 Provider Implementation
 
+AI Translation Calls
+
 Queue Execution
+
+Dictionary Engine
 
 Review System
 
@@ -75,54 +74,50 @@ Infrastructure and placeholders may be created where necessary.
 
 ---
 
-# Source Input
+# Required Segment Targets
 
-Chapter manager reads normalized source files from:
+Segment plans should be stored under the project workspace:
 
 ```text
 NovelName.ntproj/
-└─ source/
-   └─ chapters/
-      ├─ 0001.txt
-      ├─ 0002.txt
-      └─ 0003.txt
+└─ work/
+   └─ segments/
+      ├─ chapter-0001.json
+      ├─ chapter-0002.json
+      └─ chapter-0003.json
 ```
 
 ---
 
 # Definition of Done
 
-Milestone 4 is complete when:
+Milestone 5 is complete when:
 
 ```text
 Solution Builds
 
 Tests Execute Successfully
 
-Imported Files Become Ordered Chapters
+Chapter Can Be Split Into Segments
 
-Chapter Titles Are Detected
+Segment Preview Works
 
-Duplicate Chapter Numbers Are Reported
+Segment Plans Are Stored
 
-Missing Chapter Numbers Are Reported
+Segment Splitting Is Deterministic
 
-Merged Text Can Be Split Into Chapters
-
-User Can Preview Chapters Before Confirming
-
-Manual Rename/Reorder Basics Exist
+Translated Segments Can Be Merged Back
 ```
 
 ---
 
 # Next Milestone
 
-After Milestone 4:
+After Milestone 5:
 
 ```text
-Milestone 5
-Segment Engine
+Milestone 6
+Provider System
 ```
 
-Do not begin Milestone 5 until Milestone 4 is fully complete and stable.
+Do not begin Milestone 6 until Milestone 5 is fully complete and stable.

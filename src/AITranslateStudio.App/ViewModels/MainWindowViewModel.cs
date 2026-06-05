@@ -2,6 +2,7 @@ using AITranslateStudio.App.Services;
 using AITranslateStudio.Application.Chapters;
 using AITranslateStudio.Application.Importing;
 using AITranslateStudio.Application.Projects;
+using AITranslateStudio.Application.Segments;
 using AITranslateStudio.Application.Settings;
 using AITranslateStudio.Core;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -50,6 +51,7 @@ public partial class MainWindowViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(SplitMergedChapterCommand))]
     [NotifyCanExecuteChangedFor(nameof(RenameChapterCommand))]
     [NotifyCanExecuteChangedFor(nameof(ReorderChapterCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CreateSegmentPlanCommand))]
     private ProjectWorkspace? _currentProject;
 
     [ObservableProperty]
@@ -60,6 +62,7 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly IProjectService _projectService;
     private readonly IChapterService _chapterService;
     private readonly ISourceImportService _sourceImportService;
+    private readonly ISegmentService _segmentService;
     private readonly IProjectDialogService _projectDialogService;
     private readonly IAppSettingsService _settingsService;
 
@@ -69,18 +72,21 @@ public partial class MainWindowViewModel : ObservableObject
         IProjectService projectService,
         IChapterService chapterService,
         ISourceImportService sourceImportService,
+        ISegmentService segmentService,
         IProjectDialogService projectDialogService,
         IAppSettingsService settingsService)
     {
         _projectService = projectService;
         _chapterService = chapterService;
         _sourceImportService = sourceImportService;
+        _segmentService = segmentService;
         _projectDialogService = projectDialogService;
         _settingsService = settingsService;
         Pages = new ObservableCollection<ShellPageViewModel>(navigationService.CreateMilestonePages());
         RecentProjects = [];
         Chapters = [];
         ChapterWarnings = [];
+        Segments = [];
         CurrentPage = Pages[0];
         themeService.Apply(AppTheme.Dark);
     }
@@ -92,6 +98,8 @@ public partial class MainWindowViewModel : ObservableObject
     public ObservableCollection<ChapterRowViewModel> Chapters { get; }
 
     public ObservableCollection<ChapterWarningRowViewModel> ChapterWarnings { get; }
+
+    public ObservableCollection<SegmentRowViewModel> Segments { get; }
 
     public string WindowTitle => CurrentProject is null
         ? ProductInfo.Name
@@ -135,6 +143,10 @@ public partial class MainWindowViewModel : ObservableObject
         ? Visibility.Visible
         : Visibility.Collapsed;
 
+    public Visibility SegmentPreviewVisibility => IsChaptersPage && Segments.Count > 0
+        ? Visibility.Visible
+        : Visibility.Collapsed;
+
     public string ImportSummaryText => LastImportResult is null
         ? string.Empty
         : $"Imported {LastImportResult.ImportedCount} chapter file(s). Skipped {LastImportResult.SkippedCount} item(s).";
@@ -165,6 +177,7 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(ChapterCatalogVisibility));
         OnPropertyChanged(nameof(ChapterWarningsVisibility));
         OnPropertyChanged(nameof(ChapterEmptyVisibility));
+        OnPropertyChanged(nameof(SegmentPreviewVisibility));
 
         if (IsProjectsPage)
         {
@@ -461,6 +474,32 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task CreateSegmentPlanAsync(ChapterRowViewModel? chapter)
+    {
+        if (CurrentProject is null || chapter is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var plan = await _segmentService.CreatePlanAsync(CurrentProject, chapter.SourceFilePath, new SegmentSettings());
+            Segments.Clear();
+
+            foreach (var segment in plan.Segments)
+            {
+                Segments.Add(new SegmentRowViewModel(segment));
+            }
+
+            OnPropertyChanged(nameof(SegmentPreviewVisibility));
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Create Segment Plan Failed");
+        }
+    }
+
     private async Task LoadChapterCatalogAsync()
     {
         if (CurrentProject is null)
@@ -471,6 +510,7 @@ public partial class MainWindowViewModel : ObservableObject
         var catalog = await _chapterService.LoadCatalogAsync(CurrentProject);
         Chapters.Clear();
         ChapterWarnings.Clear();
+        Segments.Clear();
 
         foreach (var chapter in catalog.Chapters)
         {
@@ -484,6 +524,7 @@ public partial class MainWindowViewModel : ObservableObject
 
         OnPropertyChanged(nameof(ChapterWarningsVisibility));
         OnPropertyChanged(nameof(ChapterEmptyVisibility));
+        OnPropertyChanged(nameof(SegmentPreviewVisibility));
     }
 
     private void NavigateTo(string title)

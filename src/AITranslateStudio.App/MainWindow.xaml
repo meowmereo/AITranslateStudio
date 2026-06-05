@@ -353,7 +353,7 @@
                                                 <ColumnDefinition Width="130" />
                                                 <ColumnDefinition Width="110" />
                                                 <ColumnDefinition Width="150" />
-                                                <ColumnDefinition Width="116" />
+                                                <ColumnDefinition Width="152" />
                                             </Grid.ColumnDefinitions>
                                             <TextBlock Text="No." Foreground="{StaticResource ShellMutedTextBrush}" />
                                             <TextBlock Grid.Column="1" Text="Title" Foreground="{StaticResource ShellMutedTextBrush}" />
@@ -372,7 +372,7 @@
                                                             <ColumnDefinition Width="130" />
                                                             <ColumnDefinition Width="110" />
                                                             <ColumnDefinition Width="150" />
-                                                            <ColumnDefinition Width="116" />
+                                                            <ColumnDefinition Width="152" />
                                                         </Grid.ColumnDefinitions>
                                                         <TextBlock Text="{Binding Number}" Foreground="{StaticResource ShellTextBrush}" />
                                                         <TextBlock Grid.Column="1" Text="{Binding Title}" Foreground="{StaticResource ShellTextBrush}" TextTrimming="CharacterEllipsis" />
@@ -380,29 +380,29 @@
                                                         <TextBlock Grid.Column="3" Text="{Binding CharacterCount}" Foreground="{StaticResource ShellMutedTextBrush}" />
                                                         <TextBlock Grid.Column="4" Text="{Binding SourceFileName}" Foreground="{StaticResource ShellMutedTextBrush}" TextTrimming="CharacterEllipsis" />
                                                         <StackPanel Grid.Column="5" Orientation="Horizontal">
-                                                            <Button Style="{StaticResource TitleBarButtonStyle}"
-                                                                    Width="32"
-                                                                    Height="28"
+                                                            <Button Style="{StaticResource TableIconButtonStyle}"
                                                                     ToolTip="Split merged chapter"
                                                                     Command="{Binding DataContext.SplitMergedChapterCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                     CommandParameter="{Binding}">
                                                                 <materialDesign:PackIcon Kind="ContentCut" Width="15" Height="15" />
                                                             </Button>
-                                                            <Button Style="{StaticResource TitleBarButtonStyle}"
-                                                                    Width="32"
-                                                                    Height="28"
+                                                            <Button Style="{StaticResource TableIconButtonStyle}"
                                                                     ToolTip="Rename chapter"
                                                                     Command="{Binding DataContext.RenameChapterCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                     CommandParameter="{Binding}">
                                                                 <materialDesign:PackIcon Kind="PencilOutline" Width="15" Height="15" />
                                                             </Button>
-                                                            <Button Style="{StaticResource TitleBarButtonStyle}"
-                                                                    Width="32"
-                                                                    Height="28"
+                                                            <Button Style="{StaticResource TableIconButtonStyle}"
                                                                     ToolTip="Change chapter number"
                                                                     Command="{Binding DataContext.ReorderChapterCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                     CommandParameter="{Binding}">
                                                                 <materialDesign:PackIcon Kind="SortNumericAscending" Width="15" Height="15" />
+                                                            </Button>
+                                                            <Button Style="{StaticResource TableIconButtonStyle}"
+                                                                    ToolTip="Generate segment preview"
+                                                                    Command="{Binding DataContext.CreateSegmentPlanCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}">
+                                                                <materialDesign:PackIcon Kind="CallSplit" Width="15" Height="15" />
                                                             </Button>
                                                         </StackPanel>
                                                     </Grid>
@@ -410,6 +410,54 @@
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
                                     </Grid>
+                                    <Border Background="{StaticResource ShellMenuSurfaceBrush}"
+                                            BorderBrush="{StaticResource ShellBorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="10"
+                                            Margin="0,14,0,0"
+                                            Visibility="{Binding SegmentPreviewVisibility}">
+                                        <StackPanel>
+                                            <TextBlock Text="Segment Preview"
+                                                       Foreground="{StaticResource ShellTextBrush}"
+                                                       FontWeight="SemiBold"
+                                                       Margin="0,0,0,8" />
+                                            <Grid Margin="0,0,0,8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="70" />
+                                                    <ColumnDefinition Width="90" />
+                                                    <ColumnDefinition Width="90" />
+                                                    <ColumnDefinition Width="120" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="No." Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="1" Text="Tokens" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="2" Text="Chars" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="3" Text="Status" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="4" Text="Preview" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                            </Grid>
+                                            <ItemsControl ItemsSource="{Binding Segments}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Grid Margin="0,0,0,8">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="70" />
+                                                                <ColumnDefinition Width="90" />
+                                                                <ColumnDefinition Width="90" />
+                                                                <ColumnDefinition Width="120" />
+                                                                <ColumnDefinition Width="*" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Text="{Binding Index}" Foreground="{StaticResource ShellTextBrush}" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding TokenCount}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                            <TextBlock Grid.Column="2" Text="{Binding CharacterCount}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                            <TextBlock Grid.Column="3" Text="{Binding Status}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                            <TextBlock Grid.Column="4" Text="{Binding PreviewText}" Foreground="{StaticResource ShellTextBrush}" TextTrimming="CharacterEllipsis" />
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
                             </Border>
                             <Border Background="{StaticResource ShellElevatedSurfaceBrush}"
