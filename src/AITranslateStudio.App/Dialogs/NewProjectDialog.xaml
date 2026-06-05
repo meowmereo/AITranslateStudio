@@ -7,7 +7,7 @@
         MinWidth="520"
         MinHeight="520"
         WindowStartupLocation="CenterOwner"
-        ResizeMode="NoResize"
+        ResizeMode="CanResize"
         Background="{StaticResource ShellBackgroundBrush}">
     <Border Padding="24"
             Background="{StaticResource ShellSurfaceBrush}"
@@ -30,72 +30,76 @@
                            Foreground="{StaticResource ShellMutedTextBrush}" />
             </StackPanel>
 
-            <Grid Grid.Row="1">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="130" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-
-                <TextBlock Grid.Row="0" Text="Title" Style="{StaticResource DialogLabelStyle}" />
-                <TextBox x:Name="TitleTextBox" Grid.Row="0" Grid.Column="1" Style="{StaticResource DialogTextBoxStyle}" />
-
-                <TextBlock Grid.Row="1" Text="Author" Style="{StaticResource DialogLabelStyle}" />
-                <TextBox x:Name="AuthorTextBox" Grid.Row="1" Grid.Column="1" Text="Unknown" Style="{StaticResource DialogTextBoxStyle}" />
-
-                <TextBlock Grid.Row="2" Text="Translator" Style="{StaticResource DialogLabelStyle}" />
-                <TextBox x:Name="TranslatorTextBox" Grid.Row="2" Grid.Column="1" Style="{StaticResource DialogTextBoxStyle}" />
-
-                <TextBlock Grid.Row="3" Text="Source Language" Style="{StaticResource DialogLabelStyle}" />
-                <TextBox x:Name="SourceLanguageTextBox" Grid.Row="3" Grid.Column="1" Text="zh-CN" Style="{StaticResource DialogTextBoxStyle}" />
-
-                <TextBlock Grid.Row="4" Text="Target Language" Style="{StaticResource DialogLabelStyle}" />
-                <TextBox x:Name="TargetLanguageTextBox" Grid.Row="4" Grid.Column="1" Text="vi-VN" Style="{StaticResource DialogTextBoxStyle}" />
-
-                <TextBlock Grid.Row="5" Text="Location" Style="{StaticResource DialogLabelStyle}" />
-                <Grid Grid.Row="5" Grid.Column="1">
+            <ScrollViewer Grid.Row="1"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <Grid>
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="130" />
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="88" />
                     </Grid.ColumnDefinitions>
-                    <TextBox x:Name="ParentDirectoryTextBox" Grid.Column="0" Style="{StaticResource DialogTextBoxStyle}" />
-                    <Button Grid.Column="1"
-                            Margin="8,0,0,10"
-                            Height="32"
-                            Click="Browse_OnClick"
-                            Content="Browse" />
-                </Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
 
-                <TextBlock Grid.Row="6" Text="Description" Style="{StaticResource DialogLabelStyle}" />
-                <TextBox x:Name="DescriptionTextBox"
-                         Grid.Row="6"
-                         Grid.Column="1"
-                         MinHeight="84"
-                         AcceptsReturn="True"
-                         TextWrapping="Wrap"
-                         VerticalScrollBarVisibility="Auto"
-                         Style="{StaticResource DialogTextBoxStyle}" />
-            </Grid>
+                    <TextBlock Grid.Row="0" Text="Title" Style="{StaticResource DialogLabelStyle}" />
+                    <TextBox x:Name="TitleTextBox" Grid.Row="0" Grid.Column="1" Style="{StaticResource DialogTextBoxStyle}" />
+
+                    <TextBlock Grid.Row="1" Text="Author" Style="{StaticResource DialogLabelStyle}" />
+                    <TextBox x:Name="AuthorTextBox" Grid.Row="1" Grid.Column="1" Text="Unknown" Style="{StaticResource DialogTextBoxStyle}" />
+
+                    <TextBlock Grid.Row="2" Text="Translator" Style="{StaticResource DialogLabelStyle}" />
+                    <TextBox x:Name="TranslatorTextBox" Grid.Row="2" Grid.Column="1" Style="{StaticResource DialogTextBoxStyle}" />
+
+                    <TextBlock Grid.Row="3" Text="Source Language" Style="{StaticResource DialogLabelStyle}" />
+                    <TextBox x:Name="SourceLanguageTextBox" Grid.Row="3" Grid.Column="1" Text="zh-CN" Style="{StaticResource DialogTextBoxStyle}" />
+
+                    <TextBlock Grid.Row="4" Text="Target Language" Style="{StaticResource DialogLabelStyle}" />
+                    <TextBox x:Name="TargetLanguageTextBox" Grid.Row="4" Grid.Column="1" Text="vi-VN" Style="{StaticResource DialogTextBoxStyle}" />
+
+                    <TextBlock Grid.Row="5" Text="Location" Style="{StaticResource DialogLabelStyle}" />
+                    <Grid Grid.Row="5" Grid.Column="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="88" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="ParentDirectoryTextBox" Grid.Column="0" Style="{StaticResource DialogTextBoxStyle}" />
+                        <Button Grid.Column="1"
+                                Margin="8,0,0,10"
+                                Style="{StaticResource DialogSecondaryButtonStyle}"
+                                Click="Browse_OnClick"
+                                Content="Browse" />
+                    </Grid>
+
+                    <TextBlock Grid.Row="6" Text="Description" Style="{StaticResource DialogLabelStyle}" />
+                    <TextBox x:Name="DescriptionTextBox"
+                             Grid.Row="6"
+                             Grid.Column="1"
+                             MinHeight="110"
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto"
+                             Style="{StaticResource DialogTextBoxStyle}" />
+                </Grid>
+            </ScrollViewer>
 
             <StackPanel Grid.Row="2"
                         Orientation="Horizontal"
                         HorizontalAlignment="Right"
                         Margin="0,20,0,0">
                 <Button Width="92"
-                        Height="34"
+                        Style="{StaticResource DialogSecondaryButtonStyle}"
                         Margin="0,0,8,0"
                         Click="Cancel_OnClick"
                         Content="Cancel" />
                 <Button Width="112"
-                        Height="34"
+                        Style="{StaticResource DialogPrimaryButtonStyle}"
                         Click="Create_OnClick"
                         Content="Create" />
             </StackPanel>

@@ -10,6 +10,7 @@ internal sealed class NavigationService : INavigationService
         [
             new("Dashboard", "Project overview placeholder.", "Dashboard content will be implemented with the project system.", "ViewDashboardOutline"),
             new("Projects", "Project list placeholder.", "Project creation and recent projects start in Milestone 1.", "FolderMultipleOutline"),
+            new("Import", "Import source files into the current project.", "Open a project, then import TXT, Markdown, DOCX, EPUB, ZIP, or 7Z source material.", "FileImportOutline"),
             new("Chapters", "Chapter management placeholder.", "Chapter detection and ordering are intentionally not implemented yet.", "BookOpenPageVariantOutline"),
             new("Dictionary", "Terminology placeholder.", "Dictionary editing and matching begin in later milestones.", "BookAlphabet"),
             new("Jobs", "Queue placeholder.", "Translation job execution is outside Milestone 0.", "ProgressClock"),

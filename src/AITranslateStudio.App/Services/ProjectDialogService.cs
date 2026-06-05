@@ -1,5 +1,7 @@
 using AITranslateStudio.App.Dialogs;
 using AITranslateStudio.Application.Projects;
+using AITranslateStudio.Core.Projects;
+using Microsoft.Win32;
 using System.Windows;
 using Forms = System.Windows.Forms;
 
@@ -17,11 +19,48 @@ internal sealed class ProjectDialogService : IProjectDialogService
         return dialog.ShowDialog() == true ? dialog.Request : null;
     }
 
+    public ProjectMetadata? ShowProjectPropertiesDialog(ProjectMetadata metadata)
+    {
+        var dialog = new ProjectPropertiesDialog(metadata)
+        {
+            Owner = System.Windows.Application.Current.MainWindow
+        };
+
+        return dialog.ShowDialog() == true ? dialog.Metadata : null;
+    }
+
     public string? ShowOpenProjectDialog()
     {
         using var dialog = new Forms.FolderBrowserDialog
         {
             Description = "Select a .ntproj project folder",
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = false
+        };
+
+        return dialog.ShowDialog() == Forms.DialogResult.OK ? dialog.SelectedPath : null;
+    }
+
+    public IReadOnlyList<string> ShowImportSourceFilesDialog()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Import source files",
+            Filter = "Supported source files|*.txt;*.md;*.markdown;*.docx;*.epub;*.zip;*.7z|Text files|*.txt|Markdown files|*.md;*.markdown|Word documents|*.docx|EPUB files|*.epub|Archives|*.zip;*.7z|All files|*.*",
+            Multiselect = true,
+            CheckFileExists = true
+        };
+
+        return dialog.ShowDialog(System.Windows.Application.Current.MainWindow) == true
+            ? dialog.FileNames
+            : [];
+    }
+
+    public string? ShowImportSourceFolderDialog()
+    {
+        using var dialog = new Forms.FolderBrowserDialog
+        {
+            Description = "Select a folder containing source files",
             UseDescriptionForTitle = true,
             ShowNewFolderButton = false
         };
@@ -37,5 +76,15 @@ internal sealed class ProjectDialogService : IProjectDialogService
             title,
             System.Windows.MessageBoxButton.OK,
             System.Windows.MessageBoxImage.Error);
+    }
+
+    public void ShowInfo(string message, string title = "AI Translate Studio")
+    {
+        System.Windows.MessageBox.Show(
+            System.Windows.Application.Current.MainWindow,
+            message,
+            title,
+            System.Windows.MessageBoxButton.OK,
+            System.Windows.MessageBoxImage.Information);
     }
 }

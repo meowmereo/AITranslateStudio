@@ -6,23 +6,23 @@ Active
 
 ---
 
-# Milestone 1 — Project System
+# Milestone 3 — Import System
 
 ## Goal
 
-Implement the project workspace foundation for portable `.ntproj` translation projects.
+Implement the source import foundation for project-based novel translation.
 
 At the end of this milestone:
 
-* Users can create a project workspace
-* Users can open an existing project workspace
-* Users can save project metadata
-* Recent projects are tracked
-* Project folder structure matches `docs/02-project-structure.md`
-* `project.json` persists project metadata
-* `project.db` is bootstrapped
+* Users can import supported source formats into an open project
+* Supported source files are copied or extracted into the project workspace
+* Imported text is normalized consistently
+* Imported source chapters are frozen as original source data
+* Import summaries are shown to the user
+* Unsupported files are skipped safely
+* Import code is isolated behind application interfaces
 
-No import, translation, dictionary, queue, review, or export features should be implemented yet.
+No chapter manager, translation, dictionary engine, queue execution, review, or export features should be implemented yet.
 
 ---
 
@@ -31,24 +31,40 @@ No import, translation, dictionary, queue, review, or export features should be 
 Allowed:
 
 ```text
-Project Metadata
+Import Interfaces
 
-Project Folder Creation
+TXT Importer
 
-Project Open/Save
+Markdown Importer
 
-project.json Persistence
+DOCX Importer
 
-project.db Bootstrap
+EPUB Importer
 
-Recent Projects
+Folder Import
 
-Project Dashboard Summary
+ZIP Import
+
+7Z Import
+
+Encoding Detection / Basic Handling
+
+Newline and BOM Normalization
+
+Import Summary
+
+Source File Freezing
 ```
 
 Not Allowed:
 
 ```text
+Chapter Manager
+
+Chapter Reordering
+
+Chapter Rename Workflow
+
 Translation Logic
 
 Dictionary Engine
@@ -57,68 +73,75 @@ Provider Implementation
 
 Queue Execution
 
-Import System
-
-Export System
-
 Review System
 
-Full Database Schema Implementation
+Export System
 ```
 
 Infrastructure and placeholders may be created where necessary.
 
 ---
 
-# Required Project Folder
+# Required Project Import Targets
+
+Imported source material should be stored under the project workspace:
 
 ```text
 NovelName.ntproj/
-├─ project.json
-├─ project.db
 ├─ source/
-├─ work/
-├─ translations/
-├─ dictionaries/
-├─ reviews/
-├─ exports/
-├─ assets/
-└─ logs/
+│  ├─ chapters/
+│  └─ original_import/
+└─ work/
+   └─ cache/
 ```
+
+`source/original_import/` preserves the imported originals.
+
+`source/chapters/` stores normalized source text for later chapter management and segmentation.
 
 ---
 
 # Definition of Done
 
-Milestone 1 is complete when:
+Milestone 3 is complete when:
 
 ```text
 Solution Builds
 
 Tests Execute Successfully
 
-User Can Create Project
+User Can Import TXT
 
-User Can Open Project
+User Can Import Markdown
 
-User Can Save Project Metadata
+User Can Import DOCX
 
-User Can Reopen Recent Project
+User Can Import EPUB
 
-Project Folder Is Generated Correctly
+User Can Import A Folder
 
-Project Metadata Persists
+User Can Import ZIP Archives
+
+User Can Import 7Z Archives
+
+Unsupported Files Are Skipped Safely
+
+Imported Text Is Normalized
+
+Import Summary Is Shown
+
+Source Originals Are Preserved
 ```
 
 ---
 
 # Next Milestone
 
-After Milestone 1:
+After Milestone 3:
 
 ```text
-Milestone 2
-Import System
+Milestone 4
+Chapter Manager
 ```
 
-Do not begin Milestone 2 until Milestone 1 is fully complete and stable.
+Do not begin Milestone 4 until Milestone 3 is fully complete and stable.

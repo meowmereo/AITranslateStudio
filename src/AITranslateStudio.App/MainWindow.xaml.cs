@@ -1,6 +1,8 @@
 using AITranslateStudio.App.ViewModels;
+using AITranslateStudio.Application.Settings;
 using System;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media.Animation;
 
@@ -58,6 +60,33 @@ public partial class MainWindow : Window
     private void Close_OnClick(object sender, RoutedEventArgs e)
     {
         Close();
+    }
+
+    private async void FileMenu_OnSubmenuOpened(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            await viewModel.RefreshRecentProjectsAsync();
+        }
+    }
+
+    private async void OpenRecentProjectMenu_OnSubmenuOpened(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            await viewModel.RefreshRecentProjectsAsync();
+        }
+    }
+
+    private void RecentProjectMenuItem_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel viewModel ||
+            sender is not MenuItem { DataContext: RecentProjectInfo recentProject })
+        {
+            return;
+        }
+
+        viewModel.OpenRecentProjectCommand.Execute(recentProject);
     }
 
     private void ToggleMaximize()

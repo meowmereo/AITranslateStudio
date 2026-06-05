@@ -1,4 +1,5 @@
 using AITranslateStudio.App.Services;
+using AITranslateStudio.Application.Importing;
 using AITranslateStudio.Application.Projects;
 using AITranslateStudio.Application.Settings;
 using AITranslateStudio.Core;
@@ -19,6 +20,8 @@ public partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(RecentProjectsVisibility))]
     [NotifyPropertyChangedFor(nameof(RecentProjectsEmptyVisibility))]
+    [NotifyPropertyChangedFor(nameof(ImportActionsVisibility))]
+    [NotifyPropertyChangedFor(nameof(ImportSummaryVisibility))]
     private ShellPageViewModel _currentPage;
 
     [ObservableProperty]
@@ -40,9 +43,17 @@ public partial class MainWindowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CurrentProjectPath))]
     [NotifyPropertyChangedFor(nameof(ProjectSummaryVisibility))]
     [NotifyPropertyChangedFor(nameof(WindowTitle))]
+    [NotifyCanExecuteChangedFor(nameof(ImportSourceFilesCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ImportSourceFolderCommand))]
     private ProjectWorkspace? _currentProject;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ImportSummaryVisibility))]
+    [NotifyPropertyChangedFor(nameof(ImportSummaryText))]
+    private ImportResult? _lastImportResult;
+
     private readonly IProjectService _projectService;
+    private readonly ISourceImportService _sourceImportService;
     private readonly IProjectDialogService _projectDialogService;
     private readonly IAppSettingsService _settingsService;
 
@@ -50,10 +61,12 @@ public partial class MainWindowViewModel : ObservableObject
         INavigationService navigationService,
         IThemeService themeService,
         IProjectService projectService,
+        ISourceImportService sourceImportService,
         IProjectDialogService projectDialogService,
         IAppSettingsService settingsService)
     {
         _projectService = projectService;
+        _sourceImportService = sourceImportService;
         _projectDialogService = projectDialogService;
         _settingsService = settingsService;
         Pages = new ObservableCollection<ShellPageViewModel>(navigationService.CreateMilestonePages());
@@ -74,6 +87,8 @@ public partial class MainWindowViewModel : ObservableObject
 
     public string CurrentProjectAuthor => CurrentProject?.Metadata.Author ?? string.Empty;
 
+    public string CurrentProjectTranslator => CurrentProject?.Metadata.Translator ?? string.Empty;
+
     public string CurrentProjectLanguages => CurrentProject is null
         ? string.Empty
         : $"{CurrentProject.Metadata.SourceLanguage} -> {CurrentProject.Metadata.TargetLanguage}";
@@ -90,7 +105,21 @@ public partial class MainWindowViewModel : ObservableObject
         ? Visibility.Visible
         : Visibility.Collapsed;
 
+    public Visibility ImportActionsVisibility => IsImportPage ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility ImportSummaryVisibility => IsImportPage && LastImportResult is not null
+        ? Visibility.Visible
+        : Visibility.Collapsed;
+
+    public string ImportSummaryText => LastImportResult is null
+        ? string.Empty
+        : $"Imported {LastImportResult.ImportedCount} chapter file(s). Skipped {LastImportResult.SkippedCount} item(s).";
+
     private bool IsProjectsPage => string.Equals(CurrentPage.Title, "Projects", StringComparison.Ordinal);
+
+    private bool IsImportPage => string.Equals(CurrentPage.Title, "Import", StringComparison.Ordinal);
+
+    private bool HasCurrentProject => CurrentProject is not null;
 
     [RelayCommand]
     private void ToggleSidebar()
@@ -105,10 +134,12 @@ public partial class MainWindowViewModel : ObservableObject
     private void Navigate(ShellPageViewModel page)
     {
         CurrentPage = page;
+        OnPropertyChanged(nameof(ImportActionsVisibility));
+        OnPropertyChanged(nameof(ImportSummaryVisibility));
 
         if (IsProjectsPage)
         {
-            RefreshRecentProjects();
+            _ = RefreshRecentProjectsAsync();
         }
     }
 
@@ -211,6 +242,33 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task EditProjectPropertiesAsync()
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        var metadata = _projectDialogService.ShowProjectPropertiesDialog(CurrentProject.Metadata);
+
+        if (metadata is null)
+        {
+            return;
+        }
+
+        try
+        {
+            CurrentProject = CurrentProject with { Metadata = metadata };
+            await _projectService.SaveAsync(CurrentProject);
+            await LoadRecentProjectsAsync();
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Save Project Properties Failed");
+        }
+    }
+
+    [RelayCommand]
     private void OpenProjectFolder()
     {
         if (CurrentProject is null)
@@ -232,13 +290,59 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task ImportSourceFilesAsync()
+    {
+        var sourcePaths = _projectDialogService.ShowImportSourceFilesDialog();
+
+        if (sourcePaths.Count == 0)
+        {
+            return;
+        }
+
+        await ImportSourceAsync(sourcePaths);
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task ImportSourceFolderAsync()
+    {
+        var sourceFolder = _projectDialogService.ShowImportSourceFolderDialog();
+
+        if (string.IsNullOrWhiteSpace(sourceFolder))
+        {
+            return;
+        }
+
+        await ImportSourceAsync([sourceFolder]);
+    }
+
+    private async Task ImportSourceAsync(IReadOnlyList<string> sourcePaths)
+    {
+        if (CurrentProject is null)
+        {
+            _projectDialogService.ShowError("Open or create a project before importing source files.", "Import Source");
+            return;
+        }
+
+        try
+        {
+            LastImportResult = await _sourceImportService.ImportAsync(new ImportSourceRequest(CurrentProject, sourcePaths));
+            NavigateTo("Import");
+            _projectDialogService.ShowInfo(ImportSummaryText, "Import Source");
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Import Source Failed");
+        }
+    }
+
     private void NavigateTo(string title)
     {
         var page = Pages.First(page => page.Title == title);
         Navigate(page);
     }
 
-    private async void RefreshRecentProjects()
+    public async Task RefreshRecentProjectsAsync()
     {
         try
         {

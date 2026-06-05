@@ -64,6 +64,50 @@ public sealed class FileSystemProjectStorageTests
         }
     }
 
+    [Fact]
+    public async Task SaveAsync_Should_PersistUpdatedMetadata()
+    {
+        var root = CreateTempDirectory();
+        var storage = new FileSystemProjectStorage();
+
+        try
+        {
+            var created = await storage.CreateAsync(new CreateProjectRequest
+            {
+                ParentDirectory = root,
+                Title = "Before",
+                Author = "Old Author"
+            });
+
+            var updated = created with
+            {
+                Metadata = created.Metadata with
+                {
+                    Title = "After",
+                    Author = "New Author",
+                    SourceLanguage = "ja-JP",
+                    TargetLanguage = "en-US",
+                    Description = "Updated description"
+                }
+            };
+
+            await storage.SaveAsync(updated);
+            var opened = await storage.OpenAsync(created.RootPath);
+
+            opened.Metadata.Id.Should().Be(created.Metadata.Id);
+            opened.Metadata.Title.Should().Be("After");
+            opened.Metadata.Author.Should().Be("New Author");
+            opened.Metadata.SourceLanguage.Should().Be("ja-JP");
+            opened.Metadata.TargetLanguage.Should().Be("en-US");
+            opened.Metadata.Description.Should().Be("Updated description");
+            opened.Metadata.LastModifiedAtUtc.Should().BeAfter(created.Metadata.LastModifiedAtUtc);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static string CreateTempDirectory()
     {
         var path = Path.Combine(Path.GetTempPath(), "AITranslateStudio.Tests", Guid.NewGuid().ToString("N"));

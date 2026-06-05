@@ -53,6 +53,7 @@
                             </Style>
                         </Menu.Resources>
                         <MenuItem Header="File"
+                                  SubmenuOpened="FileMenu_OnSubmenuOpened"
                                   Style="{StaticResource TitleBarMenuItemStyle}">
                             <MenuItem.Resources>
                                 <Style TargetType="MenuItem" BasedOn="{StaticResource FileMenuOptionItemStyle}" />
@@ -62,10 +63,26 @@
                             <MenuItem Header="Open Project"
                                       Command="{Binding DataContext.OpenProjectCommand, ElementName=RootWindow}" />
                             <MenuItem Header="Open Recent Project"
-                                      Command="{Binding DataContext.OpenRecentProjectCommand, ElementName=RootWindow}"
-                                      CommandParameter="{x:Null}" />
+                                      SubmenuOpened="OpenRecentProjectMenu_OnSubmenuOpened"
+                                      ItemsSource="{Binding RecentProjects}">
+                                <MenuItem.ItemContainerStyle>
+                                    <Style TargetType="MenuItem" BasedOn="{StaticResource FileMenuOptionItemStyle}">
+                                        <Setter Property="Header" Value="{Binding Title}" />
+                                        <Setter Property="ToolTip" Value="{Binding Path}" />
+                                        <EventSetter Event="Click" Handler="RecentProjectMenuItem_OnClick" />
+                                    </Style>
+                                </MenuItem.ItemContainerStyle>
+                            </MenuItem>
                             <MenuItem Header="Save Project"
                                       Command="{Binding DataContext.SaveProjectCommand, ElementName=RootWindow}" />
+                            <MenuItem Header="Project Properties"
+                                      Command="{Binding DataContext.EditProjectPropertiesCommand, ElementName=RootWindow}" />
+                            <Separator />
+                            <MenuItem Header="Import Source Files"
+                                      Command="{Binding DataContext.ImportSourceFilesCommand, ElementName=RootWindow}" />
+                            <MenuItem Header="Import Source Folder"
+                                      Command="{Binding DataContext.ImportSourceFolderCommand, ElementName=RootWindow}" />
+                            <Separator />
                             <MenuItem Header="Open Project Folder"
                                       Command="{Binding DataContext.OpenProjectFolderCommand, ElementName=RootWindow}" />
                             <MenuItem Header="Settings"
@@ -227,6 +244,51 @@
                                     <TextBlock Grid.Row="3" Text="Path" Margin="0,8,0,0" Foreground="{StaticResource ShellMutedTextBrush}" />
                                     <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CurrentProjectPath}" Margin="0,8,0,0" Foreground="{StaticResource ShellTextBrush}" TextWrapping="Wrap" />
                                 </Grid>
+                            </Border>
+                            <Border Background="{StaticResource ShellElevatedSurfaceBrush}"
+                                    BorderBrush="{StaticResource ShellBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="18"
+                                    Margin="0,0,0,16"
+                                    Visibility="{Binding ImportActionsVisibility}">
+                                <StackPanel>
+                                    <TextBlock Text="Source Import"
+                                               Foreground="{StaticResource ShellTextBrush}"
+                                               FontSize="16"
+                                               FontWeight="SemiBold"
+                                               Margin="0,0,0,12" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Style="{StaticResource DialogPrimaryButtonStyle}"
+                                                Command="{Binding ImportSourceFilesCommand}"
+                                                Margin="0,0,10,0">
+                                            <StackPanel Orientation="Horizontal">
+                                                <materialDesign:PackIcon Kind="FileImportOutline" Width="18" Height="18" Margin="0,0,8,0" />
+                                                <TextBlock Text="Import Files" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                Command="{Binding ImportSourceFolderCommand}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <materialDesign:PackIcon Kind="FolderArrowDownOutline" Width="18" Height="18" Margin="0,0,8,0" />
+                                                <TextBlock Text="Import Folder" />
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                    <TextBlock Text="Open or create a project before importing source files."
+                                               Foreground="{StaticResource ShellMutedTextBrush}"
+                                               Margin="0,12,0,0" />
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{StaticResource ShellElevatedSurfaceBrush}"
+                                    BorderBrush="{StaticResource ShellBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="18"
+                                    Margin="0,0,0,16"
+                                    Visibility="{Binding ImportSummaryVisibility}">
+                                <TextBlock Text="{Binding ImportSummaryText}"
+                                           Foreground="{StaticResource ShellTextBrush}" />
                             </Border>
                             <Border Background="{StaticResource ShellElevatedSurfaceBrush}"
                                     BorderBrush="{StaticResource ShellBorderBrush}"

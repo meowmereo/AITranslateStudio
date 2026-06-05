@@ -1,5 +1,7 @@
 using AITranslateStudio.Application.Settings;
+using AITranslateStudio.Application.Importing;
 using AITranslateStudio.Application.Projects;
+using AITranslateStudio.Infrastructure.Importing;
 using AITranslateStudio.Infrastructure.Projects;
 using AITranslateStudio.Infrastructure.Settings;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,6 +14,7 @@ public static class DependencyInjection
     {
         services.AddSingleton<IAppSettingsService, JsonAppSettingsService>();
         services.AddSingleton<IProjectStorage, FileSystemProjectStorage>();
+        services.AddSingleton<ISourceImportService, FileSystemSourceImportService>();
         return services;
     }
 }

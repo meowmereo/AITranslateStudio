@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <Content Include="Resources\Locales\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\7z.dll" Link="7z.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <PropertyGroup>
