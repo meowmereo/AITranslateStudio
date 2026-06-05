@@ -47,6 +47,9 @@ public partial class MainWindowViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(ImportSourceFilesCommand))]
     [NotifyCanExecuteChangedFor(nameof(ImportSourceFolderCommand))]
     [NotifyCanExecuteChangedFor(nameof(RefreshChapterCatalogCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SplitMergedChapterCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RenameChapterCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ReorderChapterCommand))]
     private ProjectWorkspace? _currentProject;
 
     [ObservableProperty]
@@ -383,6 +386,78 @@ public partial class MainWindowViewModel : ObservableObject
         catch (Exception ex)
         {
             _projectDialogService.ShowError(ex.Message, "Refresh Chapters Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task SplitMergedChapterAsync(ChapterRowViewModel? chapter)
+    {
+        if (CurrentProject is null || chapter is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await _chapterService.SplitMergedChapterAsync(CurrentProject, chapter.SourceFilePath);
+            await LoadChapterCatalogAsync();
+            _projectDialogService.ShowInfo($"Created {result.CreatedChapters.Count} chapter file(s).", "Split Chapter");
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Split Chapter Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task RenameChapterAsync(ChapterRowViewModel? chapter)
+    {
+        if (CurrentProject is null || chapter is null)
+        {
+            return;
+        }
+
+        var title = _projectDialogService.ShowTextInput("Rename Chapter", "Chapter title", chapter.Title);
+
+        if (title is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _chapterService.RenameChapterAsync(CurrentProject, chapter.SourceFilePath, title);
+            await LoadChapterCatalogAsync();
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Rename Chapter Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task ReorderChapterAsync(ChapterRowViewModel? chapter)
+    {
+        if (CurrentProject is null || chapter is null)
+        {
+            return;
+        }
+
+        var requestedNumber = _projectDialogService.ShowTextInput("Reorder Chapter", "Chapter number", chapter.Number);
+
+        if (!int.TryParse(requestedNumber, out var chapterNumber))
+        {
+            return;
+        }
+
+        try
+        {
+            await _chapterService.ReorderChapterAsync(CurrentProject, chapter.SourceFilePath, chapterNumber);
+            await LoadChapterCatalogAsync();
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Reorder Chapter Failed");
         }
     }
 

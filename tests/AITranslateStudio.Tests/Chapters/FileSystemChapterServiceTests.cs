@@ -77,6 +77,99 @@ public sealed class FileSystemChapterServiceTests
         }
     }
 
+    [Theory]
+    [InlineData("Chương 1\nA\nChương 2\nB")]
+    [InlineData("Chapter 1\nA\nChapter 2\nB")]
+    [InlineData("第1章\nA\n第2章\nB")]
+    public async Task LoadCatalogAsync_Should_ReportMergedChapterCandidates(string mergedText)
+    {
+        var root = CreateProjectRoot();
+        await File.WriteAllTextAsync(Path.Combine(root, "source", "chapters", "0001.txt"), mergedText);
+
+        try
+        {
+            var service = new FileSystemChapterService();
+
+            var catalog = await service.LoadCatalogAsync(CreateWorkspace(root));
+
+            catalog.Warnings.Should().Contain(warning => warning.Type == ChapterWarningType.MergedChapterCandidate);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task SplitMergedChapterAsync_Should_CreateSeparateChapterFilesAndBackupOriginal()
+    {
+        var root = CreateProjectRoot();
+        var sourcePath = Path.Combine(root, "source", "chapters", "0001.txt");
+        await File.WriteAllTextAsync(sourcePath, "Chapter 1\nA\nChapter 2\nB");
+
+        try
+        {
+            var service = new FileSystemChapterService();
+
+            var result = await service.SplitMergedChapterAsync(CreateWorkspace(root), sourcePath);
+
+            result.CreatedChapters.Select(chapter => chapter.ChapterNumber).Should().Equal(1, 2);
+            File.Exists(result.OriginalFilePath).Should().BeTrue();
+            File.Exists(Path.Combine(root, "source", "chapters", "0001.txt")).Should().BeTrue();
+            File.Exists(Path.Combine(root, "source", "chapters", "0002.txt")).Should().BeTrue();
+            (await File.ReadAllTextAsync(Path.Combine(root, "source", "chapters", "0002.txt"))).Should().Contain("Chapter 2");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RenameChapterAsync_Should_UpdateFirstMeaningfulLine()
+    {
+        var root = CreateProjectRoot();
+        var sourcePath = Path.Combine(root, "source", "chapters", "0001.txt");
+        await File.WriteAllTextAsync(sourcePath, "\nOld Title\nBody");
+
+        try
+        {
+            var service = new FileSystemChapterService();
+
+            await service.RenameChapterAsync(CreateWorkspace(root), sourcePath, "New Title");
+
+            var text = await File.ReadAllTextAsync(sourcePath);
+            text.Should().Contain("New Title");
+            text.Should().NotContain("Old Title");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ReorderChapterAsync_Should_RenameChapterFileToRequestedNumber()
+    {
+        var root = CreateProjectRoot();
+        var sourcePath = Path.Combine(root, "source", "chapters", "0003.txt");
+        await File.WriteAllTextAsync(sourcePath, "Chapter 3");
+
+        try
+        {
+            var service = new FileSystemChapterService();
+
+            await service.ReorderChapterAsync(CreateWorkspace(root), sourcePath, 2);
+
+            File.Exists(Path.Combine(root, "source", "chapters", "0002.txt")).Should().BeTrue();
+            File.Exists(sourcePath).Should().BeFalse();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static ProjectWorkspace CreateWorkspace(string root)
     {
         return new ProjectWorkspace(root, new ProjectMetadata { Title = "Chapter Test" });

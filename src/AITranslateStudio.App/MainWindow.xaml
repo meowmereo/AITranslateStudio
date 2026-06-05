@@ -294,6 +294,128 @@
                                     BorderBrush="{StaticResource ShellBorderBrush}"
                                     BorderThickness="1"
                                     CornerRadius="6"
+                                    Padding="18"
+                                    Margin="0,0,0,16"
+                                    Visibility="{Binding ChapterCatalogVisibility}">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Chapter Preview"
+                                                   Foreground="{StaticResource ShellTextBrush}"
+                                                   FontSize="16"
+                                                   FontWeight="SemiBold"
+                                                   VerticalAlignment="Center" />
+                                        <Button Grid.Column="1"
+                                                Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                Command="{Binding RefreshChapterCatalogCommand}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <materialDesign:PackIcon Kind="Refresh" Width="18" Height="18" Margin="0,0,8,0" />
+                                                <TextBlock Text="Refresh" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                    <Border Background="{StaticResource ShellMenuSurfaceBrush}"
+                                            BorderBrush="{StaticResource ShellBorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="10"
+                                            Visibility="{Binding ChapterWarningsVisibility}"
+                                            Margin="0,0,0,12">
+                                        <ItemsControl ItemsSource="{Binding ChapterWarnings}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Foreground="{StaticResource ShellMutedTextBrush}"
+                                                               TextWrapping="Wrap"
+                                                               Margin="0,0,0,6">
+                                                        <Run Text="{Binding Type}" />
+                                                        <Run Text=": " />
+                                                        <Run Text="{Binding Message}" />
+                                                    </TextBlock>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Border>
+                                    <TextBlock Text="No source chapters found. Import source files first."
+                                               Foreground="{StaticResource ShellMutedTextBrush}"
+                                               Visibility="{Binding ChapterEmptyVisibility}" />
+                                    <Grid Visibility="{Binding ChapterCatalogVisibility}">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <Grid Grid.Row="0" Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="72" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="130" />
+                                                <ColumnDefinition Width="110" />
+                                                <ColumnDefinition Width="150" />
+                                                <ColumnDefinition Width="116" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="No." Foreground="{StaticResource ShellMutedTextBrush}" />
+                                            <TextBlock Grid.Column="1" Text="Title" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                            <TextBlock Grid.Column="2" Text="Status" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                            <TextBlock Grid.Column="3" Text="Chars" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                            <TextBlock Grid.Column="4" Text="Source" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                            <TextBlock Grid.Column="5" Text="Actions" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                        </Grid>
+                                        <ItemsControl Grid.Row="1" ItemsSource="{Binding Chapters}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="0,0,0,8">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="72" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="130" />
+                                                            <ColumnDefinition Width="110" />
+                                                            <ColumnDefinition Width="150" />
+                                                            <ColumnDefinition Width="116" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="{Binding Number}" Foreground="{StaticResource ShellTextBrush}" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding Title}" Foreground="{StaticResource ShellTextBrush}" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Grid.Column="2" Text="{Binding Status}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                        <TextBlock Grid.Column="3" Text="{Binding CharacterCount}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                        <TextBlock Grid.Column="4" Text="{Binding SourceFileName}" Foreground="{StaticResource ShellMutedTextBrush}" TextTrimming="CharacterEllipsis" />
+                                                        <StackPanel Grid.Column="5" Orientation="Horizontal">
+                                                            <Button Style="{StaticResource TitleBarButtonStyle}"
+                                                                    Width="32"
+                                                                    Height="28"
+                                                                    ToolTip="Split merged chapter"
+                                                                    Command="{Binding DataContext.SplitMergedChapterCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}">
+                                                                <materialDesign:PackIcon Kind="ContentCut" Width="15" Height="15" />
+                                                            </Button>
+                                                            <Button Style="{StaticResource TitleBarButtonStyle}"
+                                                                    Width="32"
+                                                                    Height="28"
+                                                                    ToolTip="Rename chapter"
+                                                                    Command="{Binding DataContext.RenameChapterCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}">
+                                                                <materialDesign:PackIcon Kind="PencilOutline" Width="15" Height="15" />
+                                                            </Button>
+                                                            <Button Style="{StaticResource TitleBarButtonStyle}"
+                                                                    Width="32"
+                                                                    Height="28"
+                                                                    ToolTip="Change chapter number"
+                                                                    Command="{Binding DataContext.ReorderChapterCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}">
+                                                                <materialDesign:PackIcon Kind="SortNumericAscending" Width="15" Height="15" />
+                                                            </Button>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{StaticResource ShellElevatedSurfaceBrush}"
+                                    BorderBrush="{StaticResource ShellBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
                                     Padding="24"
                                     MinHeight="280">
                                 <TextBlock Text="{Binding CurrentPage.PlaceholderText}"

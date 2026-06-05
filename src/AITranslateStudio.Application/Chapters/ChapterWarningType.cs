@@ -5,5 +5,6 @@ public enum ChapterWarningType
     DuplicateChapterNumber,
     MissingChapterNumber,
     UnnumberedChapter,
-    EmptySourceFile
+    EmptySourceFile,
+    MergedChapterCandidate
 }

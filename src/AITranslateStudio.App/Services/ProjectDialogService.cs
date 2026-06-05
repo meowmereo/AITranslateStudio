@@ -68,6 +68,13 @@ internal sealed class ProjectDialogService : IProjectDialogService
         return dialog.ShowDialog() == Forms.DialogResult.OK ? dialog.SelectedPath : null;
     }
 
+    public string? ShowTextInput(string title, string label, string initialValue)
+    {
+        var value = Microsoft.VisualBasic.Interaction.InputBox(label, title, initialValue);
+
+        return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
+
     public void ShowError(string message, string title = "AI Translate Studio")
     {
         System.Windows.MessageBox.Show(
