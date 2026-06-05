@@ -2,6 +2,7 @@ using AITranslateStudio.App.Services;
 using AITranslateStudio.Application.Chapters;
 using AITranslateStudio.Application.Importing;
 using AITranslateStudio.Application.Projects;
+using AITranslateStudio.Application.Providers;
 using AITranslateStudio.Application.Segments;
 using AITranslateStudio.Application.Settings;
 using AITranslateStudio.Core;
@@ -24,6 +25,7 @@ public partial class MainWindowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(RecentProjectsEmptyVisibility))]
     [NotifyPropertyChangedFor(nameof(ImportActionsVisibility))]
     [NotifyPropertyChangedFor(nameof(ImportSummaryVisibility))]
+    [NotifyPropertyChangedFor(nameof(ProviderSettingsVisibility))]
     private ShellPageViewModel _currentPage;
 
     [ObservableProperty]
@@ -52,6 +54,7 @@ public partial class MainWindowViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(RenameChapterCommand))]
     [NotifyCanExecuteChangedFor(nameof(ReorderChapterCommand))]
     [NotifyCanExecuteChangedFor(nameof(CreateSegmentPlanCommand))]
+    [NotifyCanExecuteChangedFor(nameof(LoadSegmentPlanCommand))]
     private ProjectWorkspace? _currentProject;
 
     [ObservableProperty]
@@ -59,7 +62,33 @@ public partial class MainWindowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ImportSummaryText))]
     private ImportResult? _lastImportResult;
 
+    [ObservableProperty]
+    private int _segmentTargetTokens = 2500;
+
+    [ObservableProperty]
+    private int _segmentMaximumTokens = 3500;
+
+    [ObservableProperty]
+    private bool _segmentIncludeOverlapContext;
+
+    [ObservableProperty]
+    private int _segmentOverlapTokenLimit = 200;
+
+    [ObservableProperty]
+    private string _segmentPreviewHeader = "Segment Preview";
+
+    [ObservableProperty]
+    private string _providerModelId = "mock-model";
+
+    [ObservableProperty]
+    private string _providerTestSourceText = "Hello from AI Translate Studio.";
+
+    [ObservableProperty]
+    private string _providerTestResult = string.Empty;
+
     private readonly IProjectService _projectService;
+    private readonly IProviderRegistry _providerRegistry;
+    private readonly IProviderProfileService _providerProfileService;
     private readonly IChapterService _chapterService;
     private readonly ISourceImportService _sourceImportService;
     private readonly ISegmentService _segmentService;
@@ -70,6 +99,8 @@ public partial class MainWindowViewModel : ObservableObject
         INavigationService navigationService,
         IThemeService themeService,
         IProjectService projectService,
+        IProviderRegistry providerRegistry,
+        IProviderProfileService providerProfileService,
         IChapterService chapterService,
         ISourceImportService sourceImportService,
         ISegmentService segmentService,
@@ -77,6 +108,8 @@ public partial class MainWindowViewModel : ObservableObject
         IAppSettingsService settingsService)
     {
         _projectService = projectService;
+        _providerRegistry = providerRegistry;
+        _providerProfileService = providerProfileService;
         _chapterService = chapterService;
         _sourceImportService = sourceImportService;
         _segmentService = segmentService;
@@ -87,6 +120,9 @@ public partial class MainWindowViewModel : ObservableObject
         Chapters = [];
         ChapterWarnings = [];
         Segments = [];
+        Providers = [];
+        ProviderProfiles = [];
+        LoadProviders();
         CurrentPage = Pages[0];
         themeService.Apply(AppTheme.Dark);
     }
@@ -100,6 +136,10 @@ public partial class MainWindowViewModel : ObservableObject
     public ObservableCollection<ChapterWarningRowViewModel> ChapterWarnings { get; }
 
     public ObservableCollection<SegmentRowViewModel> Segments { get; }
+
+    public ObservableCollection<ProviderRowViewModel> Providers { get; }
+
+    public ObservableCollection<ProviderRowViewModel> ProviderProfiles { get; }
 
     public string WindowTitle => CurrentProject is null
         ? ProductInfo.Name
@@ -147,6 +187,8 @@ public partial class MainWindowViewModel : ObservableObject
         ? Visibility.Visible
         : Visibility.Collapsed;
 
+    public Visibility ProviderSettingsVisibility => IsProvidersPage ? Visibility.Visible : Visibility.Collapsed;
+
     public string ImportSummaryText => LastImportResult is null
         ? string.Empty
         : $"Imported {LastImportResult.ImportedCount} chapter file(s). Skipped {LastImportResult.SkippedCount} item(s).";
@@ -156,6 +198,8 @@ public partial class MainWindowViewModel : ObservableObject
     private bool IsImportPage => string.Equals(CurrentPage.Title, "Import", StringComparison.Ordinal);
 
     private bool IsChaptersPage => string.Equals(CurrentPage.Title, "Chapters", StringComparison.Ordinal);
+
+    private bool IsProvidersPage => string.Equals(CurrentPage.Title, "Providers", StringComparison.Ordinal);
 
     private bool HasCurrentProject => CurrentProject is not null;
 
@@ -178,6 +222,7 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(ChapterWarningsVisibility));
         OnPropertyChanged(nameof(ChapterEmptyVisibility));
         OnPropertyChanged(nameof(SegmentPreviewVisibility));
+        OnPropertyChanged(nameof(ProviderSettingsVisibility));
 
         if (IsProjectsPage)
         {
@@ -188,6 +233,11 @@ public partial class MainWindowViewModel : ObservableObject
         {
             _ = RefreshChapterCatalogAsync();
         }
+
+        if (IsProvidersPage)
+        {
+            _ = LoadProviderProfilesAsync();
+        }
     }
 
     [RelayCommand]
@@ -195,6 +245,101 @@ public partial class MainWindowViewModel : ObservableObject
     {
         var settingsPage = Pages.First(page => page.Title == "Settings");
         Navigate(settingsPage);
+    }
+
+    [RelayCommand]
+    private async Task TestMockProviderAsync()
+    {
+        try
+        {
+            var provider = _providerRegistry.GetProvider("mock.ai");
+            var result = await provider.TestConnectionAsync(new TranslationProviderRequest
+            {
+                Profile = new AITranslateStudio.Core.Providers.ProviderProfile
+                {
+                    ProviderId = "mock.ai",
+                    ModelId = ProviderModelId
+                }
+            });
+
+            _projectDialogService.ShowInfo(result.Message, "Provider Test");
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Provider Test Failed");
+        }
+    }
+
+    [RelayCommand]
+    private async Task EnsureMockProviderProfileAsync()
+    {
+        try
+        {
+            await _providerProfileService.EnsureMockProfileAsync(ProviderModelId);
+            await LoadProviderProfilesAsync();
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Provider Profile Failed");
+        }
+    }
+
+    [RelayCommand]
+    private async Task TranslateMockProviderAsync()
+    {
+        try
+        {
+            var provider = _providerRegistry.GetProvider("mock.ai");
+            var response = await provider.TranslateAsync(new TranslationProviderRequest
+            {
+                SourceText = ProviderTestSourceText,
+                Profile = new AITranslateStudio.Core.Providers.ProviderProfile
+                {
+                    ProviderId = "mock.ai",
+                    ModelId = ProviderModelId
+                }
+            });
+
+            ProviderTestResult = response.TranslatedText;
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Mock Translation Failed");
+        }
+    }
+
+    [RelayCommand]
+    private async Task AddProviderKeyAsync(ProviderRowViewModel? profile)
+    {
+        if (profile?.ProfileId is null)
+        {
+            return;
+        }
+
+        var displayName = _projectDialogService.ShowTextInput("Add API Key", "Display name", "Key 1");
+
+        if (displayName is null)
+        {
+            return;
+        }
+
+        var secret = _projectDialogService.ShowTextInput("Add API Key", "API key", string.Empty);
+
+        if (secret is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _providerProfileService.AddProtectedKeyAsync(profile.ProfileId.Value, displayName, secret, 1);
+            await LoadProviderProfilesAsync();
+            _projectDialogService.ShowInfo("API key was saved as a protected reference.", "Add API Key");
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Add API Key Failed");
+        }
     }
 
     [RelayCommand]
@@ -484,20 +629,63 @@ public partial class MainWindowViewModel : ObservableObject
 
         try
         {
-            var plan = await _segmentService.CreatePlanAsync(CurrentProject, chapter.SourceFilePath, new SegmentSettings());
-            Segments.Clear();
-
-            foreach (var segment in plan.Segments)
-            {
-                Segments.Add(new SegmentRowViewModel(segment));
-            }
-
-            OnPropertyChanged(nameof(SegmentPreviewVisibility));
+            var plan = await _segmentService.CreatePlanAsync(CurrentProject, chapter.SourceFilePath, CreateSegmentSettings());
+            ShowSegmentPlan(chapter, plan);
         }
         catch (Exception ex)
         {
             _projectDialogService.ShowError(ex.Message, "Create Segment Plan Failed");
         }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task LoadSegmentPlanAsync(ChapterRowViewModel? chapter)
+    {
+        if (CurrentProject is null || chapter is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var plan = await _segmentService.LoadPlanAsync(CurrentProject, chapter.SourceFilePath);
+
+            if (plan is null)
+            {
+                _projectDialogService.ShowInfo("No current segment plan was found for this chapter.", "Load Segment Plan");
+                return;
+            }
+
+            ShowSegmentPlan(chapter, plan);
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Load Segment Plan Failed");
+        }
+    }
+
+    private SegmentSettings CreateSegmentSettings()
+    {
+        return new SegmentSettings
+        {
+            TargetTokens = SegmentTargetTokens,
+            MaximumTokens = SegmentMaximumTokens,
+            IncludeOverlapContext = SegmentIncludeOverlapContext,
+            OverlapTokenLimit = SegmentOverlapTokenLimit
+        };
+    }
+
+    private void ShowSegmentPlan(ChapterRowViewModel chapter, SegmentPlan plan)
+    {
+        Segments.Clear();
+
+        foreach (var segment in plan.Segments)
+        {
+            Segments.Add(new SegmentRowViewModel(segment));
+        }
+
+        SegmentPreviewHeader = $"{chapter.Number} - {chapter.Title} ({plan.Segments.Count} segments)";
+        OnPropertyChanged(nameof(SegmentPreviewVisibility));
     }
 
     private async Task LoadChapterCatalogAsync()
@@ -557,5 +745,25 @@ public partial class MainWindowViewModel : ObservableObject
 
         OnPropertyChanged(nameof(RecentProjectsVisibility));
         OnPropertyChanged(nameof(RecentProjectsEmptyVisibility));
+    }
+
+    private void LoadProviders()
+    {
+        Providers.Clear();
+
+        foreach (var descriptor in _providerRegistry.GetProviders())
+        {
+            Providers.Add(new ProviderRowViewModel(descriptor));
+        }
+    }
+
+    private async Task LoadProviderProfilesAsync()
+    {
+        ProviderProfiles.Clear();
+
+        foreach (var profile in await _providerProfileService.LoadProfilesAsync())
+        {
+            ProviderProfiles.Add(new ProviderRowViewModel(profile));
+        }
     }
 }

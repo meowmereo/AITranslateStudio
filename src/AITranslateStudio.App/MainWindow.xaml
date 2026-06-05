@@ -317,6 +317,40 @@
                                             </StackPanel>
                                         </Button>
                                     </Grid>
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="120" />
+                                            <ColumnDefinition Width="110" />
+                                            <ColumnDefinition Width="110" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="110" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Segment settings"
+                                                   Foreground="{StaticResource ShellMutedTextBrush}"
+                                                   VerticalAlignment="Center" />
+                                        <TextBox Grid.Column="1"
+                                                 Style="{StaticResource DialogTextBoxStyle}"
+                                                 Text="{Binding SegmentTargetTokens, UpdateSourceTrigger=LostFocus}"
+                                                 ToolTip="Target tokens"
+                                                 Margin="0,0,8,0" />
+                                        <TextBox Grid.Column="2"
+                                                 Style="{StaticResource DialogTextBoxStyle}"
+                                                 Text="{Binding SegmentMaximumTokens, UpdateSourceTrigger=LostFocus}"
+                                                 ToolTip="Maximum tokens"
+                                                 Margin="0,0,8,0" />
+                                        <CheckBox Grid.Column="3"
+                                                  IsChecked="{Binding SegmentIncludeOverlapContext}"
+                                                  Foreground="{StaticResource ShellTextBrush}"
+                                                  VerticalAlignment="Center"
+                                                  Margin="0,0,10,0">
+                                            <TextBlock Text="Overlap" />
+                                        </CheckBox>
+                                        <TextBox Grid.Column="4"
+                                                 Style="{StaticResource DialogTextBoxStyle}"
+                                                 Text="{Binding SegmentOverlapTokenLimit, UpdateSourceTrigger=LostFocus}"
+                                                 ToolTip="Overlap token limit"
+                                                 Margin="0" />
+                                    </Grid>
                                     <Border Background="{StaticResource ShellMenuSurfaceBrush}"
                                             BorderBrush="{StaticResource ShellBorderBrush}"
                                             BorderThickness="1"
@@ -353,7 +387,7 @@
                                                 <ColumnDefinition Width="130" />
                                                 <ColumnDefinition Width="110" />
                                                 <ColumnDefinition Width="150" />
-                                                <ColumnDefinition Width="152" />
+                                                <ColumnDefinition Width="188" />
                                             </Grid.ColumnDefinitions>
                                             <TextBlock Text="No." Foreground="{StaticResource ShellMutedTextBrush}" />
                                             <TextBlock Grid.Column="1" Text="Title" Foreground="{StaticResource ShellMutedTextBrush}" />
@@ -372,7 +406,7 @@
                                                             <ColumnDefinition Width="130" />
                                                             <ColumnDefinition Width="110" />
                                                             <ColumnDefinition Width="150" />
-                                                            <ColumnDefinition Width="152" />
+                                                            <ColumnDefinition Width="188" />
                                                         </Grid.ColumnDefinitions>
                                                         <TextBlock Text="{Binding Number}" Foreground="{StaticResource ShellTextBrush}" />
                                                         <TextBlock Grid.Column="1" Text="{Binding Title}" Foreground="{StaticResource ShellTextBrush}" TextTrimming="CharacterEllipsis" />
@@ -404,6 +438,12 @@
                                                                     CommandParameter="{Binding}">
                                                                 <materialDesign:PackIcon Kind="CallSplit" Width="15" Height="15" />
                                                             </Button>
+                                                            <Button Style="{StaticResource TableIconButtonStyle}"
+                                                                    ToolTip="Load saved segment plan"
+                                                                    Command="{Binding DataContext.LoadSegmentPlanCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}">
+                                                                <materialDesign:PackIcon Kind="FileEyeOutline" Width="15" Height="15" />
+                                                            </Button>
                                                         </StackPanel>
                                                     </Grid>
                                                 </DataTemplate>
@@ -418,7 +458,7 @@
                                             Margin="0,14,0,0"
                                             Visibility="{Binding SegmentPreviewVisibility}">
                                         <StackPanel>
-                                            <TextBlock Text="Segment Preview"
+                                            <TextBlock Text="{Binding SegmentPreviewHeader}"
                                                        Foreground="{StaticResource ShellTextBrush}"
                                                        FontWeight="SemiBold"
                                                        Margin="0,0,0,8" />
@@ -458,6 +498,156 @@
                                             </ItemsControl>
                                         </StackPanel>
                                     </Border>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{StaticResource ShellElevatedSurfaceBrush}"
+                                    BorderBrush="{StaticResource ShellBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="18"
+                                    Margin="0,0,0,16"
+                                    Visibility="{Binding ProviderSettingsVisibility}">
+                                <StackPanel>
+                                    <TextBlock Text="Provider Settings"
+                                               Foreground="{StaticResource ShellTextBrush}"
+                                               FontSize="16"
+                                               FontWeight="SemiBold"
+                                               Margin="0,0,0,12" />
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="110" />
+                                            <ColumnDefinition Width="220" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Model ID"
+                                                   Foreground="{StaticResource ShellMutedTextBrush}"
+                                                   VerticalAlignment="Center" />
+                                        <TextBox Grid.Column="1"
+                                                 Style="{StaticResource DialogTextBoxStyle}"
+                                                 Text="{Binding ProviderModelId, UpdateSourceTrigger=PropertyChanged}"
+                                                 Margin="0,0,10,0" />
+                                        <Button Grid.Column="2"
+                                                Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                Margin="0,0,8,0"
+                                                Command="{Binding TestMockProviderCommand}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <materialDesign:PackIcon Kind="Connection" Width="18" Height="18" Margin="0,0,8,0" />
+                                                <TextBlock Text="Test Mock" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Grid.Column="3"
+                                                Style="{StaticResource DialogPrimaryButtonStyle}"
+                                                Margin="0,0,8,0"
+                                                Command="{Binding EnsureMockProviderProfileCommand}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <materialDesign:PackIcon Kind="Plus" Width="18" Height="18" Margin="0,0,8,0" />
+                                                <TextBlock Text="Mock Profile" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Grid.Column="4"
+                                                Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                Command="{Binding TranslateMockProviderCommand}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <materialDesign:PackIcon Kind="Translate" Width="18" Height="18" Margin="0,0,8,0" />
+                                                <TextBlock Text="Mock Translate" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                    <Grid Margin="0,0,0,14">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="110" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Test Text"
+                                                   Foreground="{StaticResource ShellMutedTextBrush}"
+                                                   VerticalAlignment="Center" />
+                                        <TextBox Grid.Column="1"
+                                                 Style="{StaticResource DialogTextBoxStyle}"
+                                                 Text="{Binding ProviderTestSourceText, UpdateSourceTrigger=PropertyChanged}"
+                                                 Margin="0" />
+                                    </Grid>
+                                    <Border Background="{StaticResource ShellMenuSurfaceBrush}"
+                                            BorderBrush="{StaticResource ShellBorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="10"
+                                            Margin="0,0,0,14">
+                                        <TextBlock Text="{Binding ProviderTestResult}"
+                                                   Foreground="{StaticResource ShellTextBrush}"
+                                                   TextWrapping="Wrap" />
+                                    </Border>
+                                    <TextBlock Text="Registered Providers"
+                                               Foreground="{StaticResource ShellTextBrush}"
+                                               FontWeight="SemiBold"
+                                               Margin="0,0,0,8" />
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="180" />
+                                            <ColumnDefinition Width="150" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Provider" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                        <TextBlock Grid.Column="1" Text="Category" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                        <TextBlock Grid.Column="2" Text="Capabilities" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                    </Grid>
+                                    <ItemsControl ItemsSource="{Binding Providers}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,0,0,8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="180" />
+                                                        <ColumnDefinition Width="150" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding DisplayName}" Foreground="{StaticResource ShellTextBrush}" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding Category}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding Capabilities}" Foreground="{StaticResource ShellMutedTextBrush}" TextWrapping="Wrap" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="Provider Profiles"
+                                               Foreground="{StaticResource ShellTextBrush}"
+                                               FontWeight="SemiBold"
+                                               Margin="0,14,0,8" />
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="180" />
+                                            <ColumnDefinition Width="150" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="120" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Profile" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                        <TextBlock Grid.Column="1" Text="Provider" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                        <TextBlock Grid.Column="2" Text="Model / Keys" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                        <TextBlock Grid.Column="3" Text="Actions" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                    </Grid>
+                                    <ItemsControl ItemsSource="{Binding ProviderProfiles}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,0,0,8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="180" />
+                                                        <ColumnDefinition Width="150" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="120" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding DisplayName}" Foreground="{StaticResource ShellTextBrush}" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding ProviderId}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding Capabilities}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                    <Button Grid.Column="3"
+                                                            Style="{StaticResource TableIconButtonStyle}"
+                                                            ToolTip="Add protected API key"
+                                                            Command="{Binding DataContext.AddProviderKeyCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}">
+                                                        <materialDesign:PackIcon Kind="KeyPlus" Width="15" Height="15" />
+                                                    </Button>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                 </StackPanel>
                             </Border>
                             <Border Background="{StaticResource ShellElevatedSurfaceBrush}"

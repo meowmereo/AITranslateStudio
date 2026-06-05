@@ -17,6 +17,7 @@
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageReference Include="Polly" Version="8.6.6" />
     <PackageReference Include="SevenZipExtractor" Version="1.0.19" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="9.0.16" />
   </ItemGroup>
 
   <PropertyGroup>

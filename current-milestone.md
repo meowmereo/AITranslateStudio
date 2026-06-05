@@ -6,25 +6,24 @@ Active
 
 ---
 
-# Milestone 5 — Segment Engine
+# Milestone 6 — Provider System
 
 ## Goal
 
-Implement deterministic source chapter segmentation for reliable translation jobs.
+Implement provider abstractions and a safe local mock provider foundation.
 
 At the end of this milestone:
 
-* Chapters can be split into ordered segments
-* Segment splitting is token-aware using provider-independent estimation
-* Paragraph boundaries are preferred
-* Sentence boundaries are used for large paragraphs
-* Forced splitting is used only when necessary
-* Segment settings support target tokens, maximum tokens, and optional overlap context
-* Segment plans are stored under `work/segments`
-* Segment preview is available in the app
-* Translated segment files can be merged back in order
+* AI providers and machine translation providers are separated
+* Provider interfaces support custom model IDs
+* Provider profiles can describe provider type, model, settings, and key pool references
+* API key pool models support priority-based failover
+* Provider capabilities are discoverable
+* A connection test contract exists
+* A local mock provider can translate test text without external services
+* Provider settings UI exists at a basic level
 
-No provider implementation, translation queue execution, dictionary engine, AI review, or export features should be implemented yet.
+No real provider API integration, translation queue execution, dictionary engine, review, or export features should be implemented yet.
 
 ---
 
@@ -33,35 +32,39 @@ No provider implementation, translation queue execution, dictionary engine, AI r
 Allowed:
 
 ```text
-Segment Model
+AI Provider Interface
 
-Segment Settings
+Machine Translation Provider Interface
 
-Token Estimation
+Translation Request/Response Models
 
-Paragraph Split
+Provider Profile Model
 
-Sentence Split
+Custom Model String Support
 
-Forced Split
+API Key Pool Model
 
-Optional Overlap Context
+Priority Failover Model
 
-Segment Plan Storage
+Connection Test Contract
 
-Segment Preview
+Mock Provider
 
-Translated Segment Merge
+Basic Provider Settings UI
 ```
 
 Not Allowed:
 
 ```text
-Provider Implementation
+Real API Calls
 
-AI Translation Calls
+Provider SDK Integration
 
 Queue Execution
+
+Secret Logging
+
+Plaintext Secret Persistence
 
 Dictionary Engine
 
@@ -74,50 +77,35 @@ Infrastructure and placeholders may be created where necessary.
 
 ---
 
-# Required Segment Targets
-
-Segment plans should be stored under the project workspace:
-
-```text
-NovelName.ntproj/
-└─ work/
-   └─ segments/
-      ├─ chapter-0001.json
-      ├─ chapter-0002.json
-      └─ chapter-0003.json
-```
-
----
-
 # Definition of Done
 
-Milestone 5 is complete when:
+Milestone 6 is complete when:
 
 ```text
 Solution Builds
 
 Tests Execute Successfully
 
-Chapter Can Be Split Into Segments
+Provider Settings UI Exists
 
-Segment Preview Works
+API Key References Can Be Modeled Safely
 
-Segment Plans Are Stored
+Mock Provider Can Translate Test Text
 
-Segment Splitting Is Deterministic
+Provider Interface Supports Custom Model IDs
 
-Translated Segments Can Be Merged Back
+Provider Key Failover Is Deterministic
 ```
 
 ---
 
 # Next Milestone
 
-After Milestone 5:
+After Milestone 6:
 
 ```text
-Milestone 6
-Provider System
+Milestone 7
+Translation Queue / Job System
 ```
 
-Do not begin Milestone 6 until Milestone 5 is fully complete and stable.
+Do not begin Milestone 7 until Milestone 6 is fully complete and stable.

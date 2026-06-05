@@ -53,7 +53,17 @@ public sealed partial class FileSystemSegmentService : ISegmentService
         }
 
         var json = await File.ReadAllTextAsync(planPath, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
-        return JsonConvert.DeserializeObject<SegmentPlan>(json, JsonSettings);
+        var plan = JsonConvert.DeserializeObject<SegmentPlan>(json, JsonSettings);
+
+        if (plan is null)
+        {
+            return null;
+        }
+
+        var sourceText = NormalizeText(await File.ReadAllTextAsync(safeChapterPath, Encoding.UTF8, cancellationToken).ConfigureAwait(false));
+        return string.Equals(plan.ChapterSourceHash, ComputeHash(sourceText), StringComparison.Ordinal)
+            ? plan
+            : null;
     }
 
     public Task<string> MergeTranslatedSegmentsAsync(IReadOnlyList<string> translatedSegments, CancellationToken cancellationToken = default)

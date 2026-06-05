@@ -105,6 +105,30 @@ public sealed class FileSystemSegmentServiceTests
     }
 
     [Fact]
+    public async Task LoadPlanAsync_Should_ReturnNullWhenChapterSourceChanged()
+    {
+        var root = CreateProjectRoot();
+        var chapterPath = Path.Combine(root, "source", "chapters", "0001.txt");
+        await File.WriteAllTextAsync(chapterPath, "Original paragraph.");
+
+        try
+        {
+            var service = new FileSystemSegmentService();
+            var workspace = CreateWorkspace(root);
+            await service.CreatePlanAsync(workspace, chapterPath, new SegmentSettings { TargetTokens = 5, MaximumTokens = 20 });
+            await File.WriteAllTextAsync(chapterPath, "Updated paragraph.");
+
+            var loadedPlan = await service.LoadPlanAsync(workspace, chapterPath);
+
+            loadedPlan.Should().BeNull();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task MergeTranslatedSegmentsAsync_Should_MergeSegmentsInOrder()
     {
         var service = new FileSystemSegmentService();

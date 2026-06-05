@@ -25,6 +25,7 @@
     <ProjectReference Include="..\..\src\AITranslateStudio.Core\AITranslateStudio.Core.csproj" />
     <ProjectReference Include="..\..\src\AITranslateStudio.Application\AITranslateStudio.Application.csproj" />
     <ProjectReference Include="..\..\src\AITranslateStudio.Infrastructure\AITranslateStudio.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\AITranslateStudio.Providers\AITranslateStudio.Providers.csproj" />
   </ItemGroup>
 
 </Project>
