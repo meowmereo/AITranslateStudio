@@ -146,6 +146,22 @@
                 <Setter Property="Foreground" Value="{StaticResource ShellTextBrush}" />
                 <Setter Property="Padding" Value="14,7" />
             </Style>
+
+            <Style x:Key="DialogLabelStyle" TargetType="TextBlock">
+                <Setter Property="Margin" Value="0,6,14,10" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Foreground" Value="{StaticResource ShellMutedTextBrush}" />
+            </Style>
+
+            <Style x:Key="DialogTextBoxStyle" TargetType="TextBox">
+                <Setter Property="Margin" Value="0,0,0,10" />
+                <Setter Property="Padding" Value="9,6" />
+                <Setter Property="Background" Value="{StaticResource ShellMenuSurfaceBrush}" />
+                <Setter Property="Foreground" Value="{StaticResource ShellTextBrush}" />
+                <Setter Property="CaretBrush" Value="{StaticResource ShellTextBrush}" />
+                <Setter Property="BorderBrush" Value="{StaticResource ShellBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

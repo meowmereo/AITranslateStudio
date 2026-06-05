@@ -6,22 +6,23 @@ Active
 
 ---
 
-# Milestone 0 — Solution Bootstrap
+# Milestone 1 — Project System
 
 ## Goal
 
-Create the initial application foundation and establish the architecture required for future development.
+Implement the project workspace foundation for portable `.ntproj` translation projects.
 
 At the end of this milestone:
 
-* Solution builds successfully
-* Application launches successfully
-* Dependency injection is configured
-* Logging is configured
-* Navigation shell exists
-* Project structure is ready for future implementation
+* Users can create a project workspace
+* Users can open an existing project workspace
+* Users can save project metadata
+* Recent projects are tracked
+* Project folder structure matches `docs/02-project-structure.md`
+* `project.json` persists project metadata
+* `project.db` is bootstrapped
 
-No business features should be implemented yet.
+No import, translation, dictionary, queue, review, or export features should be implemented yet.
 
 ---
 
@@ -30,23 +31,19 @@ No business features should be implemented yet.
 Allowed:
 
 ```text
-Solution Structure
+Project Metadata
 
-Project References
+Project Folder Creation
 
-Dependency Injection
+Project Open/Save
 
-Serilog
+project.json Persistence
 
-Application Shell
+project.db Bootstrap
 
-Navigation Framework
+Recent Projects
 
-Theme Infrastructure
-
-Localization Infrastructure
-
-Basic Settings Infrastructure
+Project Dashboard Summary
 ```
 
 Not Allowed:
@@ -66,243 +63,62 @@ Export System
 
 Review System
 
-Database Schema Implementation
+Full Database Schema Implementation
 ```
 
 Infrastructure and placeholders may be created where necessary.
 
 ---
 
-# Required Projects
+# Required Project Folder
 
 ```text
-AITranslateStudio.App
-AITranslateStudio.Core
-AITranslateStudio.Application
-AITranslateStudio.Infrastructure
-AITranslateStudio.Providers
-AITranslateStudio.Editor
-AITranslateStudio.Plugins
-AITranslateStudio.Tests
+NovelName.ntproj/
+├─ project.json
+├─ project.db
+├─ source/
+├─ work/
+├─ translations/
+├─ dictionaries/
+├─ reviews/
+├─ exports/
+├─ assets/
+└─ logs/
 ```
-
-All projects must build successfully.
-
----
-
-# Required NuGet Packages
-
-## App
-
-```text
-MaterialDesignThemes
-MaterialDesignColors
-CommunityToolkit.Mvvm
-Microsoft.Extensions.Hosting
-Microsoft.Extensions.DependencyInjection
-Serilog
-Serilog.Extensions.Hosting
-Serilog.Sinks.File
-Microsoft.Web.WebView2
-```
-
----
-
-## Infrastructure
-
-```text
-Microsoft.EntityFrameworkCore
-Microsoft.EntityFrameworkCore.Sqlite
-Microsoft.EntityFrameworkCore.Design
-Newtonsoft.Json
-SharpCompress
-DocumentFormat.OpenXml
-Polly
-```
-
----
-
-## Providers
-
-```text
-Microsoft.Extensions.Http
-Newtonsoft.Json
-Polly
-```
-
----
-
-## Editor
-
-```text
-AvalonEdit
-DiffPlex
-```
-
----
-
-## Tests
-
-```text
-xUnit
-FluentAssertions
-Moq
-```
-
----
-
-# Application Shell Requirements
-
-Build the shell described in:
-
-```text
-docs/04-ui-guidelines.md
-```
-
-Required:
-
-```text
-Custom Title Bar
-
-Sidebar Toggle
-
-Settings Button
-
-Window Controls
-
-Main Content Host
-
-Navigation Infrastructure
-```
-
-The shell does not need real pages yet.
-
-Placeholders are acceptable.
-
----
-
-# Navigation Pages
-
-Create placeholders only:
-
-```text
-Dashboard
-Projects
-Chapters
-Dictionary
-Jobs
-Review
-Editor
-Export
-Settings
-```
-
-No business functionality required.
-
----
-
-# Theme Infrastructure
-
-Implement:
-
-```text
-Light Theme
-Dark Theme
-System Theme Placeholder
-```
-
-Theme switching implementation is optional.
-
-Theme architecture is required.
-
----
-
-# Localization Infrastructure
-
-Prepare:
-
-```text
-Resources/Locales/vi-VN.json
-Resources/Locales/en-US.json
-```
-
-Only sample keys are required.
-
-No full translation work needed.
-
----
-
-# Logging
-
-Configure:
-
-```text
-Serilog
-```
-
-Output location:
-
-```text
-logs/
-```
-
-Required:
-
-```text
-Application Start
-
-Application Shutdown
-
-Unhandled Exception
-```
-
----
-
-# Dependency Injection
-
-Configure:
-
-```text
-Host Builder
-Service Registration
-ViewModel Registration
-```
-
-The application should not rely on manual service creation.
 
 ---
 
 # Definition of Done
 
-Milestone 0 is complete when:
+Milestone 1 is complete when:
 
 ```text
 Solution Builds
 
-No Critical Warnings
-
-Application Starts
-
-Application Shell Appears
-
-Navigation Works
-
-DI Works
-
-Logging Works
-
 Tests Execute Successfully
+
+User Can Create Project
+
+User Can Open Project
+
+User Can Save Project Metadata
+
+User Can Reopen Recent Project
+
+Project Folder Is Generated Correctly
+
+Project Metadata Persists
 ```
 
 ---
 
 # Next Milestone
 
-After Milestone 0:
+After Milestone 1:
 
 ```text
-Milestone 1
-Project System
+Milestone 2
+Import System
 ```
 
-Do not begin Milestone 1 until Milestone 0 is fully complete and stable.
+Do not begin Milestone 2 until Milestone 1 is fully complete and stable.

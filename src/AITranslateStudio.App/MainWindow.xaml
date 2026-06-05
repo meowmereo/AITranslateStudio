@@ -58,13 +58,16 @@
                                 <Style TargetType="MenuItem" BasedOn="{StaticResource FileMenuOptionItemStyle}" />
                             </MenuItem.Resources>
                             <MenuItem Header="New Project"
-                                      Command="{Binding DataContext.ProjectPlaceholderCommand, ElementName=RootWindow}" />
+                                      Command="{Binding DataContext.NewProjectCommand, ElementName=RootWindow}" />
                             <MenuItem Header="Open Project"
-                                      Command="{Binding DataContext.ProjectPlaceholderCommand, ElementName=RootWindow}" />
+                                      Command="{Binding DataContext.OpenProjectCommand, ElementName=RootWindow}" />
+                            <MenuItem Header="Open Recent Project"
+                                      Command="{Binding DataContext.OpenRecentProjectCommand, ElementName=RootWindow}"
+                                      CommandParameter="{x:Null}" />
                             <MenuItem Header="Save Project"
-                                      Command="{Binding DataContext.ProjectPlaceholderCommand, ElementName=RootWindow}" />
+                                      Command="{Binding DataContext.SaveProjectCommand, ElementName=RootWindow}" />
                             <MenuItem Header="Open Project Folder"
-                                      Command="{Binding DataContext.ProjectPlaceholderCommand, ElementName=RootWindow}" />
+                                      Command="{Binding DataContext.OpenProjectFolderCommand, ElementName=RootWindow}" />
                             <MenuItem Header="Settings"
                                       Command="{Binding DataContext.OpenSettingsCommand, ElementName=RootWindow}" />
                         </MenuItem>
@@ -145,6 +148,86 @@
                             <TextBlock Text="{Binding CurrentPage.Description}"
                                        Margin="0,8,0,24"
                                        Foreground="{StaticResource ShellMutedTextBrush}" />
+                            <Border Background="{StaticResource ShellElevatedSurfaceBrush}"
+                                    BorderBrush="{StaticResource ShellBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="18"
+                                    Margin="0,0,0,16"
+                                    Visibility="{Binding RecentProjectsVisibility}">
+                                <StackPanel>
+                                    <TextBlock Text="Recent Projects"
+                                               Foreground="{StaticResource ShellTextBrush}"
+                                               FontSize="16"
+                                               FontWeight="SemiBold"
+                                               Margin="0,0,0,10" />
+                                    <ItemsControl ItemsSource="{Binding RecentProjects}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Style="{StaticResource SidebarButtonStyle}"
+                                                        Command="{Binding DataContext.OpenRecentProjectCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Title}" Foreground="{StaticResource ShellTextBrush}" />
+                                                            <TextBlock Text="{Binding Path}" Foreground="{StaticResource ShellMutedTextBrush}" FontSize="12" TextWrapping="NoWrap" />
+                                                        </StackPanel>
+                                                        <materialDesign:PackIcon Grid.Column="1"
+                                                                                 Kind="ChevronRight"
+                                                                                 Width="18"
+                                                                                 Height="18"
+                                                                                 VerticalAlignment="Center"
+                                                                                 Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                    </Grid>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{StaticResource ShellElevatedSurfaceBrush}"
+                                    BorderBrush="{StaticResource ShellBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="18"
+                                    Margin="0,0,0,16"
+                                    Visibility="{Binding RecentProjectsEmptyVisibility}">
+                                <TextBlock Text="No recent projects yet. Use File > New Project or File > Open Project."
+                                           Foreground="{StaticResource ShellMutedTextBrush}" />
+                            </Border>
+                            <Border Background="{StaticResource ShellElevatedSurfaceBrush}"
+                                    BorderBrush="{StaticResource ShellBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="18"
+                                    Margin="0,0,0,16"
+                                    Visibility="{Binding ProjectSummaryVisibility}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="140" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+
+                                    <TextBlock Grid.Row="0" Text="Project" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding CurrentProjectTitle}" Foreground="{StaticResource ShellTextBrush}" />
+                                    <TextBlock Grid.Row="1" Text="Author" Margin="0,8,0,0" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CurrentProjectAuthor}" Margin="0,8,0,0" Foreground="{StaticResource ShellTextBrush}" />
+                                    <TextBlock Grid.Row="2" Text="Languages" Margin="0,8,0,0" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding CurrentProjectLanguages}" Margin="0,8,0,0" Foreground="{StaticResource ShellTextBrush}" />
+                                    <TextBlock Grid.Row="3" Text="Path" Margin="0,8,0,0" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CurrentProjectPath}" Margin="0,8,0,0" Foreground="{StaticResource ShellTextBrush}" TextWrapping="Wrap" />
+                                </Grid>
+                            </Border>
                             <Border Background="{StaticResource ShellElevatedSurfaceBrush}"
                                     BorderBrush="{StaticResource ShellBorderBrush}"
                                     BorderThickness="1"

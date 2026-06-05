@@ -68,6 +68,7 @@ public partial class App : System.Windows.Application
                     .AddEditorServices()
                     .AddSingleton<IThemeService, ThemeService>()
                     .AddSingleton<INavigationService, NavigationService>()
+                    .AddSingleton<IProjectDialogService, ProjectDialogService>()
                     .AddSingleton<MainWindowViewModel>()
                     .AddSingleton<MainWindow>();
             });
