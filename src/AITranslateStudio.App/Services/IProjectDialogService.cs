@@ -15,6 +15,12 @@ public interface IProjectDialogService
 
     string? ShowImportSourceFolderDialog();
 
+    string? ShowOpenProviderProfileConfigDialog();
+
+    string? ShowOpenDictionaryImportDialog();
+
+    string? ShowSaveDictionaryExportDialog();
+
     string? ShowTextInput(string title, string label, string initialValue);
 
     void ShowError(string message, string title = "AI Translate Studio");

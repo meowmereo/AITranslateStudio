@@ -1,0 +1,32 @@
+using AITranslateStudio.Core.Providers;
+
+namespace AITranslateStudio.Core.Jobs;
+
+public sealed record TranslationJob
+{
+    public Guid Id { get; init; } = Guid.NewGuid();
+
+    public TranslationJobType JobType { get; init; } = TranslationJobType.Translate;
+
+    public TranslationJobStatus Status { get; init; } = TranslationJobStatus.Pending;
+
+    public string ChapterSourceFilePath { get; init; } = string.Empty;
+
+    public ProviderProfile ProviderProfile { get; init; } = new();
+
+    public IReadOnlyList<TranslationJobItem> Items { get; init; } = [];
+
+    public int TotalSegments => Items.Count;
+
+    public int CompletedSegments => Items.Count(item => item.Status == TranslationJobItemStatus.Completed);
+
+    public int FailedSegments => Items.Count(item => item.Status == TranslationJobItemStatus.Failed);
+
+    public int? CurrentSegmentIndex { get; init; }
+
+    public string? LastErrorMessage { get; init; }
+
+    public DateTimeOffset CreatedAtUtc { get; init; } = DateTimeOffset.UtcNow;
+
+    public DateTimeOffset UpdatedAtUtc { get; init; } = DateTimeOffset.UtcNow;
+}

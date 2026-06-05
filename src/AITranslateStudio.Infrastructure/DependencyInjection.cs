@@ -1,15 +1,23 @@
 using AITranslateStudio.Application.Settings;
 using AITranslateStudio.Application.Chapters;
+using AITranslateStudio.Application.Dictionaries;
 using AITranslateStudio.Application.Importing;
+using AITranslateStudio.Application.Jobs;
 using AITranslateStudio.Application.Projects;
 using AITranslateStudio.Application.Providers;
+using AITranslateStudio.Application.Reviews;
 using AITranslateStudio.Application.Segments;
+using AITranslateStudio.Application.Translation;
 using AITranslateStudio.Infrastructure.Chapters;
+using AITranslateStudio.Infrastructure.Dictionaries;
 using AITranslateStudio.Infrastructure.Importing;
+using AITranslateStudio.Infrastructure.Jobs;
 using AITranslateStudio.Infrastructure.Projects;
 using AITranslateStudio.Infrastructure.Providers;
+using AITranslateStudio.Infrastructure.Reviews;
 using AITranslateStudio.Infrastructure.Segments;
 using AITranslateStudio.Infrastructure.Settings;
+using AITranslateStudio.Infrastructure.Translation;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AITranslateStudio.Infrastructure;
@@ -20,12 +28,17 @@ public static class DependencyInjection
     {
         services.AddSingleton<IAppSettingsService, JsonAppSettingsService>();
         services.AddSingleton<IChapterService, FileSystemChapterService>();
+        services.AddSingleton<IDictionaryService, FileSystemDictionaryService>();
 #pragma warning disable CA1416
         services.AddSingleton<IProviderSecretProtector, DpapiProviderSecretProtector>();
 #pragma warning restore CA1416
+        services.AddSingleton<IProviderProfileImportService, DevProviderProfileImportService>();
         services.AddSingleton<IProjectStorage, FileSystemProjectStorage>();
+        services.AddSingleton<IReviewService, FileSystemReviewService>();
         services.AddSingleton<ISourceImportService, FileSystemSourceImportService>();
         services.AddSingleton<ISegmentService, FileSystemSegmentService>();
+        services.AddSingleton<ITranslationPipeline, ProviderTranslationPipeline>();
+        services.AddSingleton<ITranslationJobService, FileSystemTranslationJobService>();
         return services;
     }
 }

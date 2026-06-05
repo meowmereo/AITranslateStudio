@@ -1,11 +1,16 @@
 using AITranslateStudio.App.Services;
 using AITranslateStudio.Application.Chapters;
+using AITranslateStudio.Application.Dictionaries;
 using AITranslateStudio.Application.Importing;
+using AITranslateStudio.Application.Jobs;
 using AITranslateStudio.Application.Projects;
 using AITranslateStudio.Application.Providers;
+using AITranslateStudio.Application.Reviews;
 using AITranslateStudio.Application.Segments;
 using AITranslateStudio.Application.Settings;
 using AITranslateStudio.Core;
+using AITranslateStudio.Core.Dictionaries;
+using AITranslateStudio.Core.Reviews;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System.Collections.ObjectModel;
@@ -55,6 +60,20 @@ public partial class MainWindowViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(ReorderChapterCommand))]
     [NotifyCanExecuteChangedFor(nameof(CreateSegmentPlanCommand))]
     [NotifyCanExecuteChangedFor(nameof(LoadSegmentPlanCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CreateTranslateJobCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RunSelectedJobCommand))]
+    [NotifyCanExecuteChangedFor(nameof(PauseSelectedJobCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ResumeSelectedJobCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CancelSelectedJobCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveDictionaryEntryCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DeleteDictionaryEntryCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ImportDictionaryCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ExportDictionaryCommand))]
+    [NotifyCanExecuteChangedFor(nameof(PreviewDictionaryProtectionCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RestoreDictionaryPreviewCommand))]
+    [NotifyCanExecuteChangedFor(nameof(LoadReviewQueueCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenReviewChapterCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ApproveReviewChapterCommand))]
     private ProjectWorkspace? _currentProject;
 
     [ObservableProperty]
@@ -86,12 +105,74 @@ public partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     private string _providerTestResult = string.Empty;
 
+    [ObservableProperty]
+    private DictionaryEntryRowViewModel? _selectedDictionaryEntry;
+
+    [ObservableProperty]
+    private string _dictionarySource = string.Empty;
+
+    [ObservableProperty]
+    private string _dictionaryTarget = string.Empty;
+
+    [ObservableProperty]
+    private string _dictionaryType = DictionaryEntryType.GeneralTerm.ToString();
+
+    [ObservableProperty]
+    private string _dictionaryLockMode = global::AITranslateStudio.Core.Dictionaries.DictionaryLockMode.Token.ToString();
+
+    [ObservableProperty]
+    private int _dictionaryPriority;
+
+    [ObservableProperty]
+    private bool _dictionaryIsEnabled = true;
+
+    [ObservableProperty]
+    private string _dictionaryNote = string.Empty;
+
+    [ObservableProperty]
+    private string _dictionaryPreviewSource = "萧炎望着云岚宗。";
+
+    [ObservableProperty]
+    private string _dictionaryProtectedPreview = string.Empty;
+
+    [ObservableProperty]
+    private string _dictionaryTranslatedPreview = string.Empty;
+
+    [ObservableProperty]
+    private string _dictionaryRestoredPreview = string.Empty;
+
+    [ObservableProperty]
+    private string _translationStylePrompt = string.Empty;
+
+    [ObservableProperty]
+    private ReviewChapterRowViewModel? _selectedReviewChapter;
+
+    [ObservableProperty]
+    private string _reviewEditorTitle = "No chapter open";
+
+    [ObservableProperty]
+    private string _reviewEditorText = string.Empty;
+
+    [ObservableProperty]
+    private bool _reviewEditorIsReadOnly = true;
+
+    [ObservableProperty]
+    private string _reviewAutosaveStatus = string.Empty;
+
+    private DictionaryProtectionResult? _lastDictionaryProtection;
+    private ReviewChapter? _openReviewChapter;
+    private CancellationTokenSource? _reviewAutosaveDebounce;
+
     private readonly IProjectService _projectService;
     private readonly IProviderRegistry _providerRegistry;
     private readonly IProviderProfileService _providerProfileService;
+    private readonly IProviderProfileImportService _providerProfileImportService;
+    private readonly IDictionaryService _dictionaryService;
+    private readonly IReviewService _reviewService;
     private readonly IChapterService _chapterService;
     private readonly ISourceImportService _sourceImportService;
     private readonly ISegmentService _segmentService;
+    private readonly ITranslationJobService _translationJobService;
     private readonly IProjectDialogService _projectDialogService;
     private readonly IAppSettingsService _settingsService;
 
@@ -101,18 +182,26 @@ public partial class MainWindowViewModel : ObservableObject
         IProjectService projectService,
         IProviderRegistry providerRegistry,
         IProviderProfileService providerProfileService,
+        IProviderProfileImportService providerProfileImportService,
+        IDictionaryService dictionaryService,
+        IReviewService reviewService,
         IChapterService chapterService,
         ISourceImportService sourceImportService,
         ISegmentService segmentService,
+        ITranslationJobService translationJobService,
         IProjectDialogService projectDialogService,
         IAppSettingsService settingsService)
     {
         _projectService = projectService;
         _providerRegistry = providerRegistry;
         _providerProfileService = providerProfileService;
+        _providerProfileImportService = providerProfileImportService;
+        _dictionaryService = dictionaryService;
+        _reviewService = reviewService;
         _chapterService = chapterService;
         _sourceImportService = sourceImportService;
         _segmentService = segmentService;
+        _translationJobService = translationJobService;
         _projectDialogService = projectDialogService;
         _settingsService = settingsService;
         Pages = new ObservableCollection<ShellPageViewModel>(navigationService.CreateMilestonePages());
@@ -122,6 +211,10 @@ public partial class MainWindowViewModel : ObservableObject
         Segments = [];
         Providers = [];
         ProviderProfiles = [];
+        Jobs = [];
+        DictionaryEntries = [];
+        ReviewChapters = [];
+        ReviewVersions = [];
         LoadProviders();
         CurrentPage = Pages[0];
         themeService.Apply(AppTheme.Dark);
@@ -140,6 +233,14 @@ public partial class MainWindowViewModel : ObservableObject
     public ObservableCollection<ProviderRowViewModel> Providers { get; }
 
     public ObservableCollection<ProviderRowViewModel> ProviderProfiles { get; }
+
+    public ObservableCollection<JobRowViewModel> Jobs { get; }
+
+    public ObservableCollection<DictionaryEntryRowViewModel> DictionaryEntries { get; }
+
+    public ObservableCollection<ReviewChapterRowViewModel> ReviewChapters { get; }
+
+    public ObservableCollection<ReviewVersionRowViewModel> ReviewVersions { get; }
 
     public string WindowTitle => CurrentProject is null
         ? ProductInfo.Name
@@ -189,6 +290,16 @@ public partial class MainWindowViewModel : ObservableObject
 
     public Visibility ProviderSettingsVisibility => IsProvidersPage ? Visibility.Visible : Visibility.Collapsed;
 
+    public Visibility JobsVisibility => IsJobsPage ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility DictionaryVisibility => IsDictionaryPage ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility SettingsVisibility => IsSettingsPage ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility ReviewVisibility => IsReviewPage ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility EditorVisibility => IsEditorPage ? Visibility.Visible : Visibility.Collapsed;
+
     public string ImportSummaryText => LastImportResult is null
         ? string.Empty
         : $"Imported {LastImportResult.ImportedCount} chapter file(s). Skipped {LastImportResult.SkippedCount} item(s).";
@@ -200,6 +311,16 @@ public partial class MainWindowViewModel : ObservableObject
     private bool IsChaptersPage => string.Equals(CurrentPage.Title, "Chapters", StringComparison.Ordinal);
 
     private bool IsProvidersPage => string.Equals(CurrentPage.Title, "Providers", StringComparison.Ordinal);
+
+    private bool IsJobsPage => string.Equals(CurrentPage.Title, "Jobs", StringComparison.Ordinal);
+
+    private bool IsDictionaryPage => string.Equals(CurrentPage.Title, "Dictionary", StringComparison.Ordinal);
+
+    private bool IsSettingsPage => string.Equals(CurrentPage.Title, "Settings", StringComparison.Ordinal);
+
+    private bool IsReviewPage => string.Equals(CurrentPage.Title, "Review", StringComparison.Ordinal);
+
+    private bool IsEditorPage => string.Equals(CurrentPage.Title, "Editor", StringComparison.Ordinal);
 
     private bool HasCurrentProject => CurrentProject is not null;
 
@@ -223,6 +344,11 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(ChapterEmptyVisibility));
         OnPropertyChanged(nameof(SegmentPreviewVisibility));
         OnPropertyChanged(nameof(ProviderSettingsVisibility));
+        OnPropertyChanged(nameof(JobsVisibility));
+        OnPropertyChanged(nameof(DictionaryVisibility));
+        OnPropertyChanged(nameof(SettingsVisibility));
+        OnPropertyChanged(nameof(ReviewVisibility));
+        OnPropertyChanged(nameof(EditorVisibility));
 
         if (IsProjectsPage)
         {
@@ -238,6 +364,70 @@ public partial class MainWindowViewModel : ObservableObject
         {
             _ = LoadProviderProfilesAsync();
         }
+
+        if (IsJobsPage && CurrentProject is not null)
+        {
+            _ = LoadJobsAsync();
+        }
+
+        if (IsDictionaryPage && CurrentProject is not null)
+        {
+            _ = LoadDictionaryEntriesAsync();
+        }
+
+        if (IsSettingsPage)
+        {
+            _ = LoadPromptSettingsAsync();
+        }
+
+        if (IsReviewPage && CurrentProject is not null)
+        {
+            _ = LoadReviewQueueAsync();
+        }
+    }
+
+    partial void OnReviewEditorTextChanged(string value)
+    {
+        if (_openReviewChapter is null || ReviewEditorIsReadOnly)
+        {
+            return;
+        }
+
+        _reviewAutosaveDebounce?.Cancel();
+        _reviewAutosaveDebounce = new CancellationTokenSource();
+        var token = _reviewAutosaveDebounce.Token;
+        ReviewAutosaveStatus = "Autosave pending";
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(900, token).ConfigureAwait(false);
+                await System.Windows.Application.Current.Dispatcher.InvokeAsync(async () =>
+                {
+                    await SaveOpenReviewChapterAsync("Autosaved");
+                });
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }, token);
+    }
+
+    partial void OnSelectedDictionaryEntryChanged(DictionaryEntryRowViewModel? value)
+    {
+        if (value is null)
+        {
+            return;
+        }
+
+        DictionarySource = value.Entry.Source;
+        DictionaryTarget = value.Entry.Target;
+        DictionaryType = value.Entry.Type.ToString();
+        DictionaryLockMode = value.Entry.LockMode.ToString();
+        DictionaryPriority = value.Entry.Priority;
+        DictionaryIsEnabled = value.Entry.IsEnabled;
+        DictionaryNote = value.Entry.Note;
     }
 
     [RelayCommand]
@@ -245,6 +435,28 @@ public partial class MainWindowViewModel : ObservableObject
     {
         var settingsPage = Pages.First(page => page.Title == "Settings");
         Navigate(settingsPage);
+    }
+
+    [RelayCommand]
+    private async Task ImportProviderProfilesAsync()
+    {
+        var configPath = _projectDialogService.ShowOpenProviderProfileConfigDialog();
+
+        if (configPath is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await _providerProfileImportService.ImportDevProfilesAsync(configPath);
+            await LoadProviderProfilesAsync();
+            _projectDialogService.ShowInfo($"Imported {result.ProfilesImported} profile(s) and {result.KeysImported} protected key reference(s).", "Provider Profiles Imported");
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Import Provider Profiles Failed");
+        }
     }
 
     [RelayCommand]
@@ -342,6 +554,254 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task SaveDictionaryEntryAsync()
+    {
+        if (CurrentProject is null || string.IsNullOrWhiteSpace(DictionarySource))
+        {
+            return;
+        }
+
+        try
+        {
+            var entries = (await _dictionaryService.LoadProjectEntriesAsync(CurrentProject)).ToList();
+            var updatedEntry = new DictionaryEntry
+            {
+                Source = DictionarySource.Trim(),
+                Target = DictionaryTarget.Trim(),
+                Type = ParseEnum(DictionaryType, DictionaryEntryType.GeneralTerm),
+                LockMode = ParseEnum(DictionaryLockMode, global::AITranslateStudio.Core.Dictionaries.DictionaryLockMode.Token),
+                Priority = DictionaryPriority,
+                IsEnabled = DictionaryIsEnabled,
+                Note = DictionaryNote.Trim(),
+                Scope = DictionaryScope.Project
+            };
+
+            entries.RemoveAll(entry => string.Equals(entry.Source, updatedEntry.Source, StringComparison.Ordinal));
+            entries.Add(updatedEntry);
+            await _dictionaryService.SaveProjectEntriesAsync(CurrentProject, entries);
+            await LoadDictionaryEntriesAsync();
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Save Dictionary Entry Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task DeleteDictionaryEntryAsync()
+    {
+        if (CurrentProject is null || SelectedDictionaryEntry is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var entries = (await _dictionaryService.LoadProjectEntriesAsync(CurrentProject))
+                .Where(entry => !string.Equals(entry.Source, SelectedDictionaryEntry.Entry.Source, StringComparison.Ordinal))
+                .ToArray();
+
+            await _dictionaryService.SaveProjectEntriesAsync(CurrentProject, entries);
+            ClearDictionaryForm();
+            await LoadDictionaryEntriesAsync();
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Delete Dictionary Entry Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task ImportDictionaryAsync()
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        var importPath = _projectDialogService.ShowOpenDictionaryImportDialog();
+        if (importPath is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _dictionaryService.ImportProjectEntriesAsync(CurrentProject, importPath);
+            await LoadDictionaryEntriesAsync();
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Import Dictionary Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task ExportDictionaryAsync()
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        var exportPath = _projectDialogService.ShowSaveDictionaryExportDialog();
+        if (exportPath is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _dictionaryService.ExportProjectEntriesAsync(CurrentProject, exportPath);
+            _projectDialogService.ShowInfo("Project dictionary was exported.", "Export Dictionary");
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Export Dictionary Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task PreviewDictionaryProtectionAsync()
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _lastDictionaryProtection = await _dictionaryService.ProtectAsync(CurrentProject, DictionaryPreviewSource);
+            DictionaryProtectedPreview = _lastDictionaryProtection.ProtectedText;
+            DictionaryTranslatedPreview = _lastDictionaryProtection.ProtectedText;
+            DictionaryRestoredPreview = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Dictionary Preview Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private void RestoreDictionaryPreview()
+    {
+        if (_lastDictionaryProtection is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var validation = _dictionaryService.ValidateTokens(_lastDictionaryProtection, DictionaryTranslatedPreview);
+            var restored = _dictionaryService.Restore(_lastDictionaryProtection, DictionaryTranslatedPreview);
+            DictionaryRestoredPreview = validation.IsValid
+                ? restored
+                : $"{restored}{Environment.NewLine}{Environment.NewLine}Token issues: {FormatTokenIssues(validation)}";
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Dictionary Restore Failed");
+        }
+    }
+
+    [RelayCommand]
+    private async Task SavePromptSettingsAsync()
+    {
+        try
+        {
+            var settings = await _settingsService.LoadAsync();
+            await _settingsService.SaveAsync(settings with { TranslationStylePrompt = TranslationStylePrompt.Trim() });
+            _projectDialogService.ShowInfo("Translation style prompt was saved.", "Prompt Settings");
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Save Prompt Settings Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task LoadReviewQueueAsync()
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        try
+        {
+            ReviewChapters.Clear();
+
+            foreach (var chapter in await _reviewService.LoadReviewQueueAsync(CurrentProject))
+            {
+                ReviewChapters.Add(new ReviewChapterRowViewModel(chapter));
+            }
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Load Review Queue Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task OpenReviewChapterAsync(ReviewChapterRowViewModel? chapter)
+    {
+        if (CurrentProject is null || chapter is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _openReviewChapter = chapter.Chapter;
+            var text = await _reviewService.LoadDraftTextAsync(CurrentProject, chapter.Chapter.ChapterNumber);
+            ReviewEditorTitle = $"{chapter.Number} - {chapter.Title}";
+            ReviewEditorIsReadOnly = chapter.Chapter.IsApprovedLocked;
+            ReviewAutosaveStatus = chapter.Chapter.IsApprovedLocked ? "Approved and locked" : "Ready";
+            ReviewEditorText = text;
+            await LoadReviewVersionsAsync(chapter.Chapter.ChapterNumber);
+            NavigateTo("Editor");
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Open Review Chapter Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task SaveReviewChapterAsync()
+    {
+        await SaveOpenReviewChapterAsync("Saved");
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task ApproveReviewChapterAsync()
+    {
+        if (CurrentProject is null || _openReviewChapter is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (!ReviewEditorIsReadOnly)
+            {
+                await SaveOpenReviewChapterAsync("Saved before approval");
+            }
+
+            var approved = await _reviewService.ApproveChapterAsync(CurrentProject, _openReviewChapter.ChapterNumber);
+            _openReviewChapter = approved;
+            ReviewEditorIsReadOnly = true;
+            ReviewAutosaveStatus = "Approved and locked";
+            await LoadReviewVersionsAsync(approved.ChapterNumber);
+            await LoadReviewQueueAsync();
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Approve Chapter Failed");
+        }
+    }
+
     [RelayCommand]
     private async Task NewProjectAsync()
     {
@@ -356,11 +816,112 @@ public partial class MainWindowViewModel : ObservableObject
         {
             CurrentProject = await _projectService.CreateAsync(request);
             await LoadRecentProjectsAsync();
+            await LoadJobsAsync();
             NavigateTo("Dashboard");
         }
         catch (Exception ex)
         {
             _projectDialogService.ShowError(ex.Message, "Create Project Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task CreateTranslateJobAsync(ChapterRowViewModel? chapter)
+    {
+        if (CurrentProject is null || chapter is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var profiles = await _providerProfileService.LoadProfilesAsync();
+            var profile = profiles.FirstOrDefault(profile => string.Equals(profile.ProviderId, "mock.ai", StringComparison.OrdinalIgnoreCase))
+                ?? await _providerProfileService.EnsureMockProfileAsync(ProviderModelId);
+
+            var job = await _translationJobService.CreateTranslateJobAsync(CurrentProject, chapter.SourceFilePath, profile);
+            Jobs.Insert(0, new JobRowViewModel(job));
+            NavigateTo("Jobs");
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Create Translate Job Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task RunSelectedJobAsync(JobRowViewModel? job)
+    {
+        if (CurrentProject is null || job is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var updatedJob = await _translationJobService.RunJobAsync(CurrentProject, job.Id);
+            ReplaceJobRow(updatedJob);
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Run Job Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task PauseSelectedJobAsync(JobRowViewModel? job)
+    {
+        if (CurrentProject is null || job is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var updatedJob = await _translationJobService.PauseJobAsync(CurrentProject, job.Id);
+            ReplaceJobRow(updatedJob);
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Pause Job Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task ResumeSelectedJobAsync(JobRowViewModel? job)
+    {
+        if (CurrentProject is null || job is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var updatedJob = await _translationJobService.ResumeJobAsync(CurrentProject, job.Id);
+            ReplaceJobRow(updatedJob);
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Resume Job Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task CancelSelectedJobAsync(JobRowViewModel? job)
+    {
+        if (CurrentProject is null || job is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var updatedJob = await _translationJobService.CancelJobAsync(CurrentProject, job.Id);
+            ReplaceJobRow(updatedJob);
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Cancel Job Failed");
         }
     }
 
@@ -378,6 +939,7 @@ public partial class MainWindowViewModel : ObservableObject
         {
             CurrentProject = await _projectService.OpenAsync(projectPath);
             await LoadRecentProjectsAsync();
+            await LoadJobsAsync();
             NavigateTo("Dashboard");
         }
         catch (Exception ex)
@@ -406,6 +968,7 @@ public partial class MainWindowViewModel : ObservableObject
 
             CurrentProject = await _projectService.OpenAsync(recentProject.Path);
             await LoadRecentProjectsAsync();
+            await LoadJobsAsync();
             NavigateTo("Dashboard");
         }
         catch (Exception ex)
@@ -765,5 +1328,135 @@ public partial class MainWindowViewModel : ObservableObject
         {
             ProviderProfiles.Add(new ProviderRowViewModel(profile));
         }
+    }
+
+    private void ReplaceJobRow(AITranslateStudio.Core.Jobs.TranslationJob job)
+    {
+        var existing = Jobs.FirstOrDefault(row => row.Id == job.Id);
+
+        if (existing is not null)
+        {
+            var index = Jobs.IndexOf(existing);
+            Jobs[index] = new JobRowViewModel(job);
+            return;
+        }
+
+        Jobs.Insert(0, new JobRowViewModel(job));
+    }
+
+    private async Task LoadJobsAsync()
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        Jobs.Clear();
+
+        foreach (var job in await _translationJobService.LoadJobsAsync(CurrentProject))
+        {
+            Jobs.Add(new JobRowViewModel(job));
+        }
+    }
+
+    private async Task LoadDictionaryEntriesAsync()
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        DictionaryEntries.Clear();
+
+        foreach (var entry in await _dictionaryService.LoadProjectEntriesAsync(CurrentProject))
+        {
+            DictionaryEntries.Add(new DictionaryEntryRowViewModel(entry));
+        }
+    }
+
+    private async Task LoadPromptSettingsAsync()
+    {
+        var settings = await _settingsService.LoadAsync();
+        TranslationStylePrompt = settings.TranslationStylePrompt;
+    }
+
+    private async Task SaveOpenReviewChapterAsync(string status)
+    {
+        if (CurrentProject is null || _openReviewChapter is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _openReviewChapter = await _reviewService.SaveDraftTextAsync(CurrentProject, _openReviewChapter.ChapterNumber, ReviewEditorText, ReviewVersionType.ManualEdit);
+            ReviewAutosaveStatus = $"{status} {DateTimeOffset.Now:t}";
+            await LoadReviewVersionsAsync(_openReviewChapter.ChapterNumber);
+        }
+        catch (Exception ex)
+        {
+            ReviewAutosaveStatus = "Autosave failed";
+            _projectDialogService.ShowError(ex.Message, "Save Review Chapter Failed");
+        }
+    }
+
+    private async Task LoadReviewVersionsAsync(int chapterNumber)
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        ReviewVersions.Clear();
+
+        foreach (var version in await _reviewService.LoadVersionsAsync(CurrentProject, chapterNumber))
+        {
+            ReviewVersions.Add(new ReviewVersionRowViewModel(version));
+        }
+    }
+
+    private void ClearDictionaryForm()
+    {
+        SelectedDictionaryEntry = null;
+        DictionarySource = string.Empty;
+        DictionaryTarget = string.Empty;
+        DictionaryType = DictionaryEntryType.GeneralTerm.ToString();
+        DictionaryLockMode = global::AITranslateStudio.Core.Dictionaries.DictionaryLockMode.Token.ToString();
+        DictionaryPriority = 0;
+        DictionaryIsEnabled = true;
+        DictionaryNote = string.Empty;
+    }
+
+    private static T ParseEnum<T>(string value, T fallback)
+        where T : struct
+    {
+        return Enum.TryParse<T>(value, ignoreCase: true, out var parsed) ? parsed : fallback;
+    }
+
+    private static string FormatTokenIssues(DictionaryValidationResult validation)
+    {
+        var issues = new List<string>();
+
+        if (validation.MissingTokens.Count > 0)
+        {
+            issues.Add($"missing {string.Join(", ", validation.MissingTokens)}");
+        }
+
+        if (validation.DuplicatedTokens.Count > 0)
+        {
+            issues.Add($"duplicated {string.Join(", ", validation.DuplicatedTokens)}");
+        }
+
+        if (validation.UnexpectedTokens.Count > 0)
+        {
+            issues.Add($"unexpected {string.Join(", ", validation.UnexpectedTokens)}");
+        }
+
+        if (validation.BrokenTokens.Count > 0)
+        {
+            issues.Add($"broken {string.Join(", ", validation.BrokenTokens)}");
+        }
+
+        return issues.Count == 0 ? "none" : string.Join("; ", issues);
     }
 }

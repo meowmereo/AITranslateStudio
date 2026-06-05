@@ -6,24 +6,22 @@ Active
 
 ---
 
-# Milestone 6 — Provider System
+# Milestone 11 — AI Review / Patch System
 
 ## Goal
 
-Implement provider abstractions and a safe local mock provider foundation.
+Add a safe patch-based AI review foundation.
 
 At the end of this milestone:
 
-* AI providers and machine translation providers are separated
-* Provider interfaces support custom model IDs
-* Provider profiles can describe provider type, model, settings, and key pool references
-* API key pool models support priority-based failover
-* Provider capabilities are discoverable
-* A connection test contract exists
-* A local mock provider can translate test text without external services
-* Provider settings UI exists at a basic level
+* AI review can produce patch objects
+* Patches use find/replace/reason/chapter/segment metadata
+* Patches can be previewed before applying
+* Accepted patches modify text safely
+* Rejected patches are recorded
+* Patch history is persisted
 
-No real provider API integration, translation queue execution, dictionary engine, review, or export features should be implemented yet.
+No TXT export, EPUB export, full chapter rewrite review, or unsafe auto-apply should be implemented yet.
 
 ---
 
@@ -32,80 +30,68 @@ No real provider API integration, translation queue execution, dictionary engine
 Allowed:
 
 ```text
-AI Provider Interface
+Review Patch Model
 
-Machine Translation Provider Interface
+Find Replace Reason Patch Format
 
-Translation Request/Response Models
+Chapter And Segment Metadata
 
-Provider Profile Model
+Diff Preview
 
-Custom Model String Support
+Accept Patch
 
-API Key Pool Model
+Reject Patch
 
-Priority Failover Model
+Edit Patch
 
-Connection Test Contract
+Safe Dictionary-Level Auto Apply
 
-Mock Provider
-
-Basic Provider Settings UI
+Patch History
 ```
 
 Not Allowed:
 
 ```text
-Real API Calls
+Full Chapter Rewrite
 
-Provider SDK Integration
+TXT Export
 
-Queue Execution
+EPUB Export
 
-Secret Logging
+Unsafe Bulk Apply
 
-Plaintext Secret Persistence
-
-Dictionary Engine
-
-Review System
-
-Export System
+Changing Approved Locked Chapters Without Explicit Unlock
 ```
-
-Infrastructure and placeholders may be created where necessary.
 
 ---
 
 # Definition of Done
 
-Milestone 6 is complete when:
+Milestone 11 is complete when:
 
 ```text
 Solution Builds
 
 Tests Execute Successfully
 
-Provider Settings UI Exists
+AI Review Can Produce Patches
 
-API Key References Can Be Modeled Safely
+Patches Can Be Previewed
 
-Mock Provider Can Translate Test Text
+Accepted Patches Modify Text Safely
 
-Provider Interface Supports Custom Model IDs
-
-Provider Key Failover Is Deterministic
+Rejected Patches Are Recorded
 ```
 
 ---
 
 # Next Milestone
 
-After Milestone 6:
+After Milestone 11:
 
 ```text
-Milestone 7
-Translation Queue / Job System
+Milestone 12
+TXT Export
 ```
 
-Do not begin Milestone 7 until Milestone 6 is fully complete and stable.
+Do not begin Milestone 12 until Milestone 11 is fully complete and stable.

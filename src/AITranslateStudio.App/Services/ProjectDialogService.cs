@@ -68,6 +68,51 @@ internal sealed class ProjectDialogService : IProjectDialogService
         return dialog.ShowDialog() == Forms.DialogResult.OK ? dialog.SelectedPath : null;
     }
 
+    public string? ShowOpenProviderProfileConfigDialog()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Import provider profile config",
+            Filter = "Provider profile config|*.json;*.md;*.json.md|All files|*.*",
+            Multiselect = false,
+            CheckFileExists = true
+        };
+
+        return dialog.ShowDialog(System.Windows.Application.Current.MainWindow) == true
+            ? dialog.FileName
+            : null;
+    }
+
+    public string? ShowOpenDictionaryImportDialog()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Import dictionary",
+            Filter = "Dictionary TSV|*.tsv|All files|*.*",
+            Multiselect = false,
+            CheckFileExists = true
+        };
+
+        return dialog.ShowDialog(System.Windows.Application.Current.MainWindow) == true
+            ? dialog.FileName
+            : null;
+    }
+
+    public string? ShowSaveDictionaryExportDialog()
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Export dictionary",
+            Filter = "Dictionary TSV|*.tsv|All files|*.*",
+            FileName = "dictionary.tsv",
+            OverwritePrompt = true
+        };
+
+        return dialog.ShowDialog(System.Windows.Application.Current.MainWindow) == true
+            ? dialog.FileName
+            : null;
+    }
+
     public string? ShowTextInput(string title, string label, string initialValue)
     {
         var value = Microsoft.VisualBasic.Interaction.InputBox(label, title, initialValue);
