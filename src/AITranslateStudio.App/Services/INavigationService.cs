@@ -4,5 +4,5 @@ namespace AITranslateStudio.App.Services;
 
 public interface INavigationService
 {
-    IReadOnlyList<ShellPageViewModel> CreateMilestonePages();
+    IReadOnlyList<ShellPageViewModel> CreatePages();
 }

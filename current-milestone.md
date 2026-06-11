@@ -2,26 +2,29 @@
 
 ## Status
 
-Active
+Complete
+
+Production readiness audit complete: runtime mock providers, mock profile creation, mock job fallback, placeholder navigation copy, and plugin placeholder code have been removed or replaced with real implementations. Completion is based on build/test/smoke validation and production runtime behavior, not architecture alone.
 
 ---
 
-# Milestone 11 — AI Review / Patch System
+# Milestone 14 — Polish & Stabilization
 
 ## Goal
 
-Add a safe patch-based AI review foundation.
+Stabilize the MVP so common failures are recoverable and user data is protected.
 
 At the end of this milestone:
 
-* AI review can produce patch objects
-* Patches use find/replace/reason/chapter/segment metadata
-* Patches can be previewed before applying
-* Accepted patches modify text safely
-* Rejected patches are recorded
-* Patch history is persisted
+* Error messages are clearer
+* Backup/snapshot support exists
+* Crash recovery is available
+* App logs can be viewed from the app
+* Settings can be reset
+* Large-project performance is checked
+* Critical workflows have regression coverage
 
-No TXT export, EPUB export, full chapter rewrite review, or unsafe auto-apply should be implemented yet.
+No deferred features such as QT support, OCR, cloud sync, plugin marketplace, or advanced EPUB themes should be implemented yet.
 
 ---
 
@@ -30,68 +33,143 @@ No TXT export, EPUB export, full chapter rewrite review, or unsafe auto-apply sh
 Allowed:
 
 ```text
-Review Patch Model
+Error Message Improvements
 
-Find Replace Reason Patch Format
+Backup Snapshot
 
-Chapter And Segment Metadata
+Crash Recovery
 
-Diff Preview
+App Logs Viewer
 
-Accept Patch
+Settings Reset
 
-Reject Patch
+Large Project Performance Checks
 
-Edit Patch
-
-Safe Dictionary-Level Auto Apply
-
-Patch History
+Critical Workflow Tests
 ```
 
 Not Allowed:
 
 ```text
-Full Chapter Rewrite
+QT Support
 
-TXT Export
+Hybrid QT AI Mode
 
-EPUB Export
+Web Import
 
-Unsafe Bulk Apply
+OCR
 
-Changing Approved Locked Chapters Without Explicit Unlock
+PDF Import
+
+Cloud Sync
+
+Plugin Marketplace
+
+Advanced Knowledge Graph
+
+Complex EPUB Themes
 ```
 
 ---
 
 # Definition of Done
 
-Milestone 11 is complete when:
+Milestone 14 is complete when:
 
 ```text
 Solution Builds
 
 Tests Execute Successfully
 
-AI Review Can Produce Patches
+App Can Handle Large Projects Reliably
 
-Patches Can Be Previewed
+Common Failures Are Recoverable
 
-Accepted Patches Modify Text Safely
-
-Rejected Patches Are Recorded
+User Data Is Not Lost On Crash
 ```
 
 ---
 
-# Next Milestone
+# Next
 
-After Milestone 11:
+After Milestone 14:
 
 ```text
-Milestone 12
-TXT Export
+Milestone 15 - Quick Start Workflow
 ```
 
-Do not begin Milestone 12 until Milestone 11 is fully complete and stable.
+Quick Start is now treated as the next real user workflow, not a deferred feature.
+
+Current readiness:
+
+```text
+Existing building blocks are available: project creation, folder import, chapter auto-processing, segment plan generation, provider profiles, prompt profiles, translation presets, jobs, review queue, and editor handoff.
+
+Missing before it is usable end-to-end: Quick Translate Folder command, automatic project creation flow from a selected folder, confirmation screen, application-layer orchestration service, workflow progress model, failure summary, approved-content guard, and full regression coverage.
+```
+
+Do not begin deferred features unless explicitly requested.
+
+---
+
+# Milestone 15 — Quick Start Workflow
+
+## Status
+
+Planned
+
+## Goal
+
+Let a user select a novel folder and run the real translation workflow with minimal manual setup.
+
+The workflow must orchestrate existing production services instead of adding duplicate import, chapter, segment, job, provider, or review logic.
+
+## Scope
+
+Allowed:
+
+```text
+Quick Translate Folder Entry Point
+Automatic Project Creation From Selected Folder
+Folder Import Orchestration
+Chapter Auto-Processing Orchestration
+Segment Plan Generation
+Provider / Prompt / Preset Resolution
+Confirmation Screen
+Sequential Job Creation And Execution
+Review Queue Handoff
+Progress And Failure Summary
+Regression Tests
+```
+
+Not Allowed:
+
+```text
+Mock Provider Fallback
+Silent Simulation Profile Creation
+Approved Content Overwrite
+Cloud Sync
+Web Import
+OCR
+PDF Import
+Plugin Marketplace
+Advanced Knowledge Graph
+Complex EPUB Themes
+```
+
+## Definition Of Done
+
+```text
+User Can Select A Folder
+Project Is Created Automatically
+Supported Files Are Imported Automatically
+Chapters Are Processed Automatically
+Segment Plans Are Generated Automatically
+Translation Jobs Are Created Automatically
+Jobs Run With Selected Real Provider Profile
+No Mock Or Simulation Provider Is Used Silently
+Completed Chapters Appear In Review Queue
+Translated Chapter Opens In Editor
+Failures Are Summarized Without Losing Completed Work
+Regression Tests Cover The Full Workflow
+```

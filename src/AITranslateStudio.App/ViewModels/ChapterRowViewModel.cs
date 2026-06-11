@@ -1,9 +1,10 @@
 using AITranslateStudio.Core.Chapters;
+using CommunityToolkit.Mvvm.ComponentModel;
 using System.IO;
 
 namespace AITranslateStudio.App.ViewModels;
 
-public sealed class ChapterRowViewModel
+public sealed partial class ChapterRowViewModel : ObservableObject
 {
     public ChapterRowViewModel(ChapterMetadata metadata)
     {
@@ -14,6 +15,9 @@ public sealed class ChapterRowViewModel
         CharacterCount = metadata.CharacterCount.ToString("N0");
         Status = metadata.Status.ToString();
     }
+
+    [ObservableProperty]
+    private bool _isSelected;
 
     public string Number { get; }
 

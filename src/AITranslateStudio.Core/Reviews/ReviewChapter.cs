@@ -20,6 +20,8 @@ public sealed record ReviewChapter
 
     public bool IsApprovedLocked { get; init; }
 
+    public string ReviewNote { get; init; } = string.Empty;
+
     public DateTimeOffset CreatedAtUtc { get; init; } = DateTimeOffset.UtcNow;
 
     public DateTimeOffset UpdatedAtUtc { get; init; } = DateTimeOffset.UtcNow;

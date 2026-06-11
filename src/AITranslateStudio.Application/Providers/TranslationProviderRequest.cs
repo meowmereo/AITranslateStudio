@@ -10,9 +10,11 @@ public sealed record TranslationProviderRequest
 
     public ProviderProfile Profile { get; init; } = new();
 
-    public ProviderKeyReference? KeyReference { get; init; }
+    public ProviderKey? KeyReference { get; init; }
 
     public double? Temperature { get; init; }
+
+    public int? MaxOutputTokens { get; init; }
 
     public IReadOnlyDictionary<string, string> Metadata { get; init; } = new Dictionary<string, string>();
 }

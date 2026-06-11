@@ -4,5 +4,5 @@ namespace AITranslateStudio.Application.Providers;
 
 public interface IProviderKeySelector
 {
-    ProviderKeyReference? SelectKey(ProviderProfile profile, IReadOnlySet<Guid>? failedKeyIds = null);
+    ProviderKey? SelectKey(ProviderProfile profile, IReadOnlySet<Guid>? failedKeyIds = null, DateTimeOffset? nowUtc = null);
 }

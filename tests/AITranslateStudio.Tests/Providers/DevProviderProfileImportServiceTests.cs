@@ -20,7 +20,7 @@ public sealed class DevProviderProfileImportServiceTests
         }
         <!-- Baidu Translate Api
         APP ID：baidu-app-id
-        密钥：baidu-secret -->
+        KEY：baidu-secret -->
         """);
         var settingsService = new InMemorySettingsService();
         var service = new DevProviderProfileImportService(settingsService, new FakeSecretProtector());
@@ -67,6 +67,12 @@ public sealed class DevProviderProfileImportServiceTests
         public Task SaveAsync(AppSettings settings, CancellationToken cancellationToken = default)
         {
             Settings = settings;
+            return Task.CompletedTask;
+        }
+
+        public Task ResetAsync(CancellationToken cancellationToken = default)
+        {
+            Settings = new AppSettings();
             return Task.CompletedTask;
         }
     }

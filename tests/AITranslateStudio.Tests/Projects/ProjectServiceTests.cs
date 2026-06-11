@@ -86,5 +86,11 @@ public sealed class ProjectServiceTests
             Settings = settings;
             return Task.CompletedTask;
         }
+
+        public Task ResetAsync(CancellationToken cancellationToken = default)
+        {
+            Settings = new AppSettings();
+            return Task.CompletedTask;
+        }
     }
 }

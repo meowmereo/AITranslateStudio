@@ -159,6 +159,8 @@
                     <Border Margin="28"
                             Padding="0"
                             Background="{StaticResource ShellBackgroundBrush}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
                             <TextBlock Text="{Binding CurrentPage.Title}"
                                        FontSize="24"
@@ -304,6 +306,8 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="Chapter Preview"
                                                    Foreground="{StaticResource ShellTextBrush}"
@@ -311,6 +315,24 @@
                                                    FontWeight="SemiBold"
                                                    VerticalAlignment="Center" />
                                         <Button Grid.Column="1"
+                                                Style="{StaticResource DialogPrimaryButtonStyle}"
+                                                Command="{Binding AutoProcessChaptersCommand}"
+                                                Margin="0,0,8,0">
+                                            <StackPanel Orientation="Horizontal">
+                                                <materialDesign:PackIcon Kind="AutoFix" Width="18" Height="18" Margin="0,0,8,0" />
+                                                <TextBlock Text="Auto Process" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Grid.Column="2"
+                                                Style="{StaticResource DialogPrimaryButtonStyle}"
+                                                Command="{Binding CreateTranslateJobsForAllChaptersCommand}"
+                                                Margin="0,0,8,0">
+                                            <StackPanel Orientation="Horizontal">
+                                                <materialDesign:PackIcon Kind="PlaylistPlus" Width="18" Height="18" Margin="0,0,8,0" />
+                                                <TextBlock Text="Create Job" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Grid.Column="3"
                                                 Style="{StaticResource DialogSecondaryButtonStyle}"
                                                 Command="{Binding RefreshChapterCatalogCommand}">
                                             <StackPanel Orientation="Horizontal">
@@ -384,38 +406,45 @@
                                         </Grid.RowDefinitions>
                                         <Grid Grid.Row="0" Margin="0,0,0,8">
                                             <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="44" />
                                                 <ColumnDefinition Width="72" />
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="130" />
                                                 <ColumnDefinition Width="110" />
                                                 <ColumnDefinition Width="150" />
-                                                <ColumnDefinition Width="224" />
+                                                <ColumnDefinition Width="260" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="No." Foreground="{StaticResource ShellMutedTextBrush}" />
-                                            <TextBlock Grid.Column="1" Text="Title" Foreground="{StaticResource ShellMutedTextBrush}" />
-                                            <TextBlock Grid.Column="2" Text="Status" Foreground="{StaticResource ShellMutedTextBrush}" />
-                                            <TextBlock Grid.Column="3" Text="Chars" Foreground="{StaticResource ShellMutedTextBrush}" />
-                                            <TextBlock Grid.Column="4" Text="Source" Foreground="{StaticResource ShellMutedTextBrush}" />
-                                            <TextBlock Grid.Column="5" Text="Actions" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <CheckBox IsChecked="{Binding SelectAllChapters}"
+                                                          ToolTip="Select all chapters"
+                                                          VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="No." Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="2" Text="Title" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="3" Text="Status" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="4" Text="Chars" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="5" Text="Source" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="6" Text="Actions" Foreground="{StaticResource ShellMutedTextBrush}" />
                                         </Grid>
                                         <ItemsControl Grid.Row="1" ItemsSource="{Binding Chapters}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
                                                     <Grid Margin="0,0,0,8">
                                                         <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="44" />
                                                             <ColumnDefinition Width="72" />
                                                             <ColumnDefinition Width="*" />
                                                             <ColumnDefinition Width="130" />
                                                             <ColumnDefinition Width="110" />
                                                             <ColumnDefinition Width="150" />
-                                                            <ColumnDefinition Width="224" />
+                                                            <ColumnDefinition Width="260" />
                                                         </Grid.ColumnDefinitions>
-                                                        <TextBlock Text="{Binding Number}" Foreground="{StaticResource ShellTextBrush}" />
-                                                        <TextBlock Grid.Column="1" Text="{Binding Title}" Foreground="{StaticResource ShellTextBrush}" TextTrimming="CharacterEllipsis" />
-                                                        <TextBlock Grid.Column="2" Text="{Binding Status}" Foreground="{StaticResource ShellMutedTextBrush}" />
-                                                        <TextBlock Grid.Column="3" Text="{Binding CharacterCount}" Foreground="{StaticResource ShellMutedTextBrush}" />
-                                                        <TextBlock Grid.Column="4" Text="{Binding SourceFileName}" Foreground="{StaticResource ShellMutedTextBrush}" TextTrimming="CharacterEllipsis" />
-                                                        <StackPanel Grid.Column="5" Orientation="Horizontal">
+                                                            <CheckBox IsChecked="{Binding IsSelected}"
+                                                                      VerticalAlignment="Center" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding Number}" Foreground="{StaticResource ShellTextBrush}" />
+                                                            <TextBlock Grid.Column="2" Text="{Binding Title}" Foreground="{StaticResource ShellTextBrush}" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Grid.Column="3" Text="{Binding Status}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                            <TextBlock Grid.Column="4" Text="{Binding CharacterCount}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                            <TextBlock Grid.Column="5" Text="{Binding SourceFileName}" Foreground="{StaticResource ShellMutedTextBrush}" TextTrimming="CharacterEllipsis" />
+                                                            <StackPanel Grid.Column="6" Orientation="Horizontal">
                                                             <Button Style="{StaticResource TableIconButtonStyle}"
                                                                     ToolTip="Split merged chapter"
                                                                     Command="{Binding DataContext.SplitMergedChapterCommand, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -451,6 +480,12 @@
                                                                     Command="{Binding DataContext.CreateTranslateJobCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                     CommandParameter="{Binding}">
                                                                 <materialDesign:PackIcon Kind="PlaylistPlus" Width="15" Height="15" />
+                                                            </Button>
+                                                            <Button Style="{StaticResource TableIconButtonStyle}"
+                                                                    ToolTip="Delete chapter"
+                                                                    Command="{Binding DataContext.DeleteChapterCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}">
+                                                                <materialDesign:PackIcon Kind="TrashCanOutline" Width="15" Height="15" />
                                                             </Button>
                                                         </StackPanel>
                                                     </Grid>
@@ -516,11 +551,52 @@
                                     Margin="0,0,0,16"
                                     Visibility="{Binding JobsVisibility}">
                                 <StackPanel>
-                                    <TextBlock Text="Translation Jobs"
-                                               Foreground="{StaticResource ShellTextBrush}"
-                                               FontSize="16"
-                                               FontWeight="SemiBold"
-                                               Margin="0,0,0,12" />
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="240" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="240" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="220" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Translation Jobs"
+                                                   Foreground="{StaticResource ShellTextBrush}"
+                                                   FontSize="16"
+                                                   FontWeight="SemiBold"
+                                                   VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1"
+                                                   Text="Profile"
+                                                   Foreground="{StaticResource ShellMutedTextBrush}"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,8,0" />
+                                        <ComboBox Grid.Column="2"
+                                                  Style="{StaticResource DialogComboBoxStyle}"
+                                                  ItemsSource="{Binding ProviderProfiles}"
+                                                  SelectedItem="{Binding SelectedProviderProfile}"
+                                                  DisplayMemberPath="DisplayName" />
+                                        <TextBlock Grid.Column="3"
+                                                   Text="Prompt"
+                                                   Foreground="{StaticResource ShellMutedTextBrush}"
+                                                   VerticalAlignment="Center"
+                                                   Margin="12,0,8,0" />
+                                        <ComboBox Grid.Column="4"
+                                                  Style="{StaticResource DialogComboBoxStyle}"
+                                                  ItemsSource="{Binding PromptProfiles}"
+                                                  SelectedItem="{Binding SelectedPromptProfile}"
+                                                  DisplayMemberPath="DisplayName" />
+                                        <TextBlock Grid.Column="5"
+                                                   Text="Preset"
+                                                   Foreground="{StaticResource ShellMutedTextBrush}"
+                                                   VerticalAlignment="Center"
+                                                   Margin="12,0,8,0" />
+                                        <ComboBox Grid.Column="6"
+                                                  Style="{StaticResource DialogComboBoxStyle}"
+                                                  ItemsSource="{Binding TranslationPresets}"
+                                                  SelectedItem="{Binding SelectedTranslationPreset}"
+                                                  DisplayMemberPath="DisplayName" />
+                                    </Grid>
                                     <Grid Margin="0,0,0,8">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="90" />
@@ -529,7 +605,7 @@
                                             <ColumnDefinition Width="100" />
                                             <ColumnDefinition Width="160" />
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="152" />
+                                            <ColumnDefinition Width="188" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="Job" Foreground="{StaticResource ShellMutedTextBrush}" />
                                         <TextBlock Grid.Column="1" Text="Type" Foreground="{StaticResource ShellMutedTextBrush}" />
@@ -550,7 +626,7 @@
                                                         <ColumnDefinition Width="100" />
                                                         <ColumnDefinition Width="160" />
                                                         <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="152" />
+                                                        <ColumnDefinition Width="188" />
                                                     </Grid.ColumnDefinitions>
                                                     <TextBlock Text="{Binding DisplayId}" Foreground="{StaticResource ShellTextBrush}" />
                                                     <TextBlock Grid.Column="1" Text="{Binding Type}" Foreground="{StaticResource ShellMutedTextBrush}" />
@@ -583,6 +659,12 @@
                                                                 CommandParameter="{Binding}">
                                                             <materialDesign:PackIcon Kind="CloseCircleOutline" Width="15" Height="15" />
                                                         </Button>
+                                                        <Button Style="{StaticResource TableIconButtonStyle}"
+                                                                ToolTip="Delete job"
+                                                                Command="{Binding DataContext.DeleteSelectedJobCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                CommandParameter="{Binding}">
+                                                            <materialDesign:PackIcon Kind="TrashCanOutline" Width="15" Height="15" />
+                                                        </Button>
                                                     </StackPanel>
                                                 </Grid>
                                             </DataTemplate>
@@ -605,8 +687,11 @@
                                                Margin="0,0,0,12" />
                                     <Grid Margin="0,0,0,12">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="110" />
+                                            <ColumnDefinition Width="90" />
+                                            <ColumnDefinition Width="190" />
+                                            <ColumnDefinition Width="60" />
                                             <ColumnDefinition Width="220" />
+                                            <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
@@ -619,34 +704,54 @@
                                                  Style="{StaticResource DialogTextBoxStyle}"
                                                  Text="{Binding ProviderModelId, UpdateSourceTrigger=PropertyChanged}"
                                                  Margin="0,0,10,0" />
-                                        <Button Grid.Column="2"
-                                                Style="{StaticResource DialogSecondaryButtonStyle}"
-                                                Margin="0,0,8,0"
-                                                Command="{Binding TestMockProviderCommand}">
-                                            <StackPanel Orientation="Horizontal">
-                                                <materialDesign:PackIcon Kind="Connection" Width="18" Height="18" Margin="0,0,8,0" />
-                                                <TextBlock Text="Test Mock" />
-                                            </StackPanel>
-                                        </Button>
-                                        <Button Grid.Column="3"
-                                                Style="{StaticResource DialogPrimaryButtonStyle}"
-                                                Margin="0,0,8,0"
-                                                Command="{Binding EnsureMockProviderProfileCommand}">
-                                            <StackPanel Orientation="Horizontal">
-                                                <materialDesign:PackIcon Kind="Plus" Width="18" Height="18" Margin="0,0,8,0" />
-                                                <TextBlock Text="Mock Profile" />
-                                            </StackPanel>
-                                        </Button>
+                                        <TextBlock Grid.Column="2"
+                                                   Text="Profile"
+                                                   Foreground="{StaticResource ShellMutedTextBrush}"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,8,0" />
+                                        <ComboBox Grid.Column="3"
+                                                  Style="{StaticResource DialogComboBoxStyle}"
+                                                  ItemsSource="{Binding ProviderProfiles}"
+                                                  SelectedItem="{Binding SelectedProviderProfile}"
+                                                  DisplayMemberPath="DisplayName"
+                                                  Margin="0,0,8,0" />
                                         <Button Grid.Column="4"
                                                 Style="{StaticResource DialogSecondaryButtonStyle}"
                                                 Margin="0,0,8,0"
-                                                Command="{Binding TranslateMockProviderCommand}">
+                                                Command="{Binding ManageSelectedProviderProfileCommand}">
                                             <StackPanel Orientation="Horizontal">
-                                                <materialDesign:PackIcon Kind="Translate" Width="18" Height="18" Margin="0,0,8,0" />
-                                                <TextBlock Text="Mock Translate" />
+                                                <materialDesign:PackIcon Kind="CogOutline" Width="18" Height="18" Margin="0,0,8,0" />
+                                                <TextBlock Text="Config" />
                                             </StackPanel>
                                         </Button>
                                         <Button Grid.Column="5"
+                                                Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                Margin="0,0,8,0"
+                                                Command="{Binding AddSelectedProviderKeyCommand}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <materialDesign:PackIcon Kind="KeyPlus" Width="18" Height="18" Margin="0,0,8,0" />
+                                                <TextBlock Text="Key" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Grid.Column="6"
+                                                Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                Margin="0,0,8,0"
+                                                Command="{Binding TestSelectedProviderProfileCommand}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <materialDesign:PackIcon Kind="Connection" Width="18" Height="18" Margin="0,0,8,0" />
+                                                <TextBlock Text="Test" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Grid.Column="7"
+                                                Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                Margin="0,0,8,0"
+                                                Command="{Binding TranslateSelectedProviderProfileCommand}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <materialDesign:PackIcon Kind="Translate" Width="18" Height="18" Margin="0,0,8,0" />
+                                                <TextBlock Text="Translate" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Grid.Column="8"
                                                 Style="{StaticResource DialogSecondaryButtonStyle}"
                                                 Command="{Binding ImportProviderProfilesCommand}">
                                             <StackPanel Orientation="Horizontal">
@@ -737,13 +842,112 @@
                                                     <TextBlock Text="{Binding DisplayName}" Foreground="{StaticResource ShellTextBrush}" />
                                                     <TextBlock Grid.Column="1" Text="{Binding ProviderId}" Foreground="{StaticResource ShellMutedTextBrush}" />
                                                     <TextBlock Grid.Column="2" Text="{Binding Capabilities}" Foreground="{StaticResource ShellMutedTextBrush}" />
-                                                    <Button Grid.Column="3"
-                                                            Style="{StaticResource TableIconButtonStyle}"
-                                                            ToolTip="Add protected API key"
-                                                            Command="{Binding DataContext.AddProviderKeyCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                            CommandParameter="{Binding}">
-                                                        <materialDesign:PackIcon Kind="KeyPlus" Width="15" Height="15" />
-                                                    </Button>
+                                                    <StackPanel Grid.Column="3" Orientation="Horizontal">
+                                                        <Button Style="{StaticResource TableIconButtonStyle}"
+                                                                ToolTip="Add protected API key"
+                                                                Command="{Binding DataContext.AddProviderKeyCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                CommandParameter="{Binding}">
+                                                            <materialDesign:PackIcon Kind="KeyPlus" Width="15" Height="15" />
+                                                        </Button>
+                                                        <Button Style="{StaticResource TableIconButtonStyle}"
+                                                                ToolTip="Delete provider profile"
+                                                                Command="{Binding DataContext.DeleteProviderProfileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                CommandParameter="{Binding}">
+                                                            <materialDesign:PackIcon Kind="TrashCanOutline" Width="15" Height="15" />
+                                                        </Button>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="Prompt Profiles"
+                                               Foreground="{StaticResource ShellTextBrush}"
+                                               FontWeight="SemiBold"
+                                               Margin="0,18,0,8" />
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="160" />
+                                            <ColumnDefinition Width="90" />
+                                            <ColumnDefinition Width="90" />
+                                            <ColumnDefinition Width="120" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Grid.Column="0" Style="{StaticResource DialogTextBoxStyle}" Text="{Binding PromptProfileName, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" />
+                                        <TextBox Grid.Column="1" Style="{StaticResource DialogTextBoxStyle}" Text="{Binding PromptProfileSourceLanguage, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" />
+                                        <TextBox Grid.Column="2" Style="{StaticResource DialogTextBoxStyle}" Text="{Binding PromptProfileTargetLanguage, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" />
+                                        <TextBox Grid.Column="3" Style="{StaticResource DialogTextBoxStyle}" Text="{Binding PromptProfileGenre, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" />
+                                        <TextBox Grid.Column="4" Style="{StaticResource DialogTextBoxStyle}" Text="{Binding PromptProfileStylePrompt, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" />
+                                        <Button Grid.Column="5" Style="{StaticResource DialogPrimaryButtonStyle}" Command="{Binding SavePromptProfileCommand}">
+                                            Save Prompt
+                                        </Button>
+                                    </Grid>
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="220" />
+                                            <ColumnDefinition Width="130" />
+                                            <ColumnDefinition Width="130" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Name" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                        <TextBlock Grid.Column="1" Text="Languages" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                        <TextBlock Grid.Column="2" Text="Genre" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                        <TextBlock Grid.Column="3" Text="Style" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                    </Grid>
+                                    <ListBox ItemsSource="{Binding PromptProfiles}"
+                                             SelectedItem="{Binding SelectedPromptProfile}"
+                                             Background="{StaticResource ShellMenuSurfaceBrush}"
+                                             BorderBrush="{StaticResource ShellBorderBrush}"
+                                             Foreground="{StaticResource ShellTextBrush}"
+                                             MaxHeight="150"
+                                             Margin="0,0,0,14">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,2,0,2">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="220" />
+                                                        <ColumnDefinition Width="130" />
+                                                        <ColumnDefinition Width="130" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding DisplayName}" Foreground="{StaticResource ShellTextBrush}" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding Languages}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding Genre}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                    <TextBlock Grid.Column="3" Text="{Binding Profile.StylePrompt}" Foreground="{StaticResource ShellMutedTextBrush}" TextTrimming="CharacterEllipsis" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                    <TextBlock Text="Translation Presets"
+                                               Foreground="{StaticResource ShellTextBrush}"
+                                               FontWeight="SemiBold"
+                                               Margin="0,4,0,8" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                        <Button Style="{StaticResource DialogPrimaryButtonStyle}"
+                                                Command="{Binding CreateTranslationPresetCommand}"
+                                                Margin="0,0,8,0">
+                                            Create From Current Selection
+                                        </Button>
+                                        <ComboBox Width="320"
+                                                  Style="{StaticResource DialogComboBoxStyle}"
+                                                  ItemsSource="{Binding TranslationPresets}"
+                                                  SelectedItem="{Binding SelectedTranslationPreset}"
+                                                  DisplayMemberPath="DisplayName" />
+                                    </StackPanel>
+                                    <ItemsControl ItemsSource="{Binding TranslationPresets}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,0,0,8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="220" />
+                                                        <ColumnDefinition Width="180" />
+                                                        <ColumnDefinition Width="220" />
+                                                        <ColumnDefinition Width="100" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding DisplayName}" Foreground="{StaticResource ShellTextBrush}" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding Provider}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding Prompt}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                    <TextBlock Grid.Column="3" Text="{Binding Segment}" Foreground="{StaticResource ShellMutedTextBrush}" />
                                                 </Grid>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
@@ -954,6 +1158,9 @@
                                     <Grid Margin="0,0,0,12">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="220" />
+                                            <ColumnDefinition Width="140" />
+                                            <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="Review Queue"
@@ -961,10 +1168,25 @@
                                                    FontSize="16"
                                                    FontWeight="SemiBold"
                                                    VerticalAlignment="Center" />
-                                        <Button Grid.Column="1"
+                                        <TextBox Grid.Column="1"
+                                                 Style="{StaticResource DialogTextBoxStyle}"
+                                                 Text="{Binding ReviewQueueSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                                 Margin="0,0,8,0" />
+                                        <ComboBox Grid.Column="2"
+                                                  Style="{StaticResource DialogComboBoxStyle}"
+                                                  ItemsSource="{Binding ReviewQueueStatusFilters}"
+                                                  SelectedItem="{Binding ReviewQueueStatusFilter}"
+                                                  Margin="0,0,8,0" />
+                                        <Button Grid.Column="3"
                                                 Style="{StaticResource DialogSecondaryButtonStyle}"
-                                                Command="{Binding LoadReviewQueueCommand}">
+                                                Command="{Binding LoadReviewQueueCommand}"
+                                                Margin="0,0,8,0">
                                             Refresh
+                                        </Button>
+                                        <Button Grid.Column="4"
+                                                Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                Command="{Binding ClearReviewQueueCommand}">
+                                            Clear All
                                         </Button>
                                     </Grid>
                                     <Grid Margin="0,0,0,8">
@@ -975,7 +1197,7 @@
                                             <ColumnDefinition Width="110" />
                                             <ColumnDefinition Width="150" />
                                             <ColumnDefinition Width="70" />
-                                            <ColumnDefinition Width="80" />
+                                            <ColumnDefinition Width="224" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="Chapter" Foreground="{StaticResource ShellMutedTextBrush}" />
                                         <TextBlock Grid.Column="1" Text="Title" Foreground="{StaticResource ShellMutedTextBrush}" />
@@ -983,7 +1205,7 @@
                                         <TextBlock Grid.Column="3" Text="Words" Foreground="{StaticResource ShellMutedTextBrush}" />
                                         <TextBlock Grid.Column="4" Text="Modified" Foreground="{StaticResource ShellMutedTextBrush}" />
                                         <TextBlock Grid.Column="5" Text="Locked" Foreground="{StaticResource ShellMutedTextBrush}" />
-                                        <TextBlock Grid.Column="6" Text="Open" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                        <TextBlock Grid.Column="6" Text="Actions" Foreground="{StaticResource ShellMutedTextBrush}" />
                                     </Grid>
                                     <ItemsControl ItemsSource="{Binding ReviewChapters}">
                                         <ItemsControl.ItemTemplate>
@@ -996,7 +1218,7 @@
                                                         <ColumnDefinition Width="110" />
                                                         <ColumnDefinition Width="150" />
                                                         <ColumnDefinition Width="70" />
-                                                        <ColumnDefinition Width="80" />
+                                                        <ColumnDefinition Width="224" />
                                                     </Grid.ColumnDefinitions>
                                                     <TextBlock Text="{Binding Number}" Foreground="{StaticResource ShellTextBrush}" />
                                                     <TextBlock Grid.Column="1" Text="{Binding Title}" Foreground="{StaticResource ShellTextBrush}" TextTrimming="CharacterEllipsis" />
@@ -1004,13 +1226,44 @@
                                                     <TextBlock Grid.Column="3" Text="{Binding WordCount}" Foreground="{StaticResource ShellMutedTextBrush}" />
                                                     <TextBlock Grid.Column="4" Text="{Binding LastModified}" Foreground="{StaticResource ShellMutedTextBrush}" />
                                                     <TextBlock Grid.Column="5" Text="{Binding Locked}" Foreground="{StaticResource ShellMutedTextBrush}" />
-                                                    <Button Grid.Column="6"
-                                                            Style="{StaticResource TableIconButtonStyle}"
-                                                            ToolTip="Open chapter"
-                                                            Command="{Binding DataContext.OpenReviewChapterCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                            CommandParameter="{Binding}">
-                                                        <materialDesign:PackIcon Kind="BookOpenPageVariantOutline" Width="15" Height="15" />
-                                                    </Button>
+                                                    <StackPanel Grid.Column="6" Orientation="Horizontal">
+                                                        <Button Style="{StaticResource TableIconButtonStyle}"
+                                                                ToolTip="Open chapter"
+                                                                Command="{Binding DataContext.OpenReviewChapterCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                CommandParameter="{Binding}">
+                                                            <materialDesign:PackIcon Kind="BookOpenPageVariantOutline" Width="15" Height="15" />
+                                                        </Button>
+                                                        <Button Style="{StaticResource TableIconButtonStyle}"
+                                                                ToolTip="Mark reviewing"
+                                                                Command="{Binding DataContext.MarkReviewingCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                CommandParameter="{Binding}">
+                                                            <materialDesign:PackIcon Kind="PencilCircleOutline" Width="15" Height="15" />
+                                                        </Button>
+                                                        <Button Style="{StaticResource TableIconButtonStyle}"
+                                                                ToolTip="Approve chapter"
+                                                                Command="{Binding DataContext.ApproveReviewQueueChapterCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                CommandParameter="{Binding}">
+                                                            <materialDesign:PackIcon Kind="CheckCircleOutline" Width="15" Height="15" />
+                                                        </Button>
+                                                        <Button Style="{StaticResource TableIconButtonStyle}"
+                                                                ToolTip="Reject chapter"
+                                                                Command="{Binding DataContext.RejectReviewChapterCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                CommandParameter="{Binding}">
+                                                            <materialDesign:PackIcon Kind="CloseCircleOutline" Width="15" Height="15" />
+                                                        </Button>
+                                                        <Button Style="{StaticResource TableIconButtonStyle}"
+                                                                ToolTip="Reopen approved chapter"
+                                                                Command="{Binding DataContext.ReopenReviewChapterCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                CommandParameter="{Binding}">
+                                                            <materialDesign:PackIcon Kind="LockOpenVariantOutline" Width="15" Height="15" />
+                                                        </Button>
+                                                        <Button Style="{StaticResource TableIconButtonStyle}"
+                                                                ToolTip="Delete review chapter"
+                                                                Command="{Binding DataContext.DeleteReviewChapterCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                CommandParameter="{Binding}">
+                                                            <materialDesign:PackIcon Kind="TrashCanOutline" Width="15" Height="15" />
+                                                        </Button>
+                                                    </StackPanel>
                                                 </Grid>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
@@ -1027,13 +1280,20 @@
                                 <Grid>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
                                         <RowDefinition Height="420" />
+                                        <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <Grid Margin="0,0,0,12">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="260" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
@@ -1045,20 +1305,104 @@
                                             <TextBlock Text="{Binding ReviewAutosaveStatus}"
                                                        Foreground="{StaticResource ShellMutedTextBrush}"
                                                        Margin="0,4,0,0" />
+                                            <TextBlock Foreground="{StaticResource ShellMutedTextBrush}" Margin="0,4,0,0">
+                                                <Run Text="Words " />
+                                                <Run Text="{Binding ReviewEditorWordCount, Mode=OneWay}" />
+                                                <Run Text="  Chars " />
+                                               <Run Text="{Binding ReviewEditorCharacterCount, Mode=OneWay}" />
+                                            </TextBlock>
                                         </StackPanel>
-                                        <Button Grid.Column="1"
+                                        <ComboBox Grid.Column="1"
+                                                  Style="{StaticResource DialogComboBoxStyle}"
+                                                  ItemsSource="{Binding ReviewEditorChapters}"
+                                                  SelectedItem="{Binding SelectedReviewEditorChapter, Mode=TwoWay}"
+                                                  DisplayMemberPath="DisplayName"
+                                                  Margin="0,0,8,0"
+                                                  ToolTip="Switch review chapter" />
+                                        <Button Grid.Column="2"
                                                 Style="{StaticResource DialogSecondaryButtonStyle}"
                                                 Command="{Binding SaveReviewChapterCommand}"
                                                 Margin="0,0,8,0">
                                             Save
                                         </Button>
-                                        <Button Grid.Column="2"
+                                        <Button Grid.Column="3"
+                                                Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                Command="{Binding OpenExternalEditorCommand}"
+                                                Margin="0,0,8,0">
+                                            External
+                                        </Button>
+                                        <Button Grid.Column="4"
+                                                Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                Command="{Binding OpenHtmlReaderCommand}"
+                                                Margin="0,0,8,0">
+                                            View
+                                        </Button>
+                                        <Button Grid.Column="5"
+                                                Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                Command="{Binding CheckCurrentReviewQualityCommand}"
+                                                Margin="0,0,8,0">
+                                            Check Current
+                                        </Button>
+                                        <Button Grid.Column="6"
+                                                Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                Command="{Binding CheckAllReviewQualityCommand}"
+                                                Margin="0,0,8,0">
+                                            Check All
+                                        </Button>
+                                        <Button Grid.Column="7"
                                                 Style="{StaticResource DialogPrimaryButtonStyle}"
                                                 Command="{Binding ApproveReviewChapterCommand}">
                                             Approve
                                         </Button>
                                     </Grid>
-                                    <Border Grid.Row="1"
+                                    <Grid Grid.Row="1" Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Grid.Column="0"
+                                                 Style="{StaticResource DialogTextBoxStyle}"
+                                                 Text="{Binding ReviewFindText, UpdateSourceTrigger=PropertyChanged}"
+                                                 Margin="0,0,8,0" />
+                                        <TextBox Grid.Column="1"
+                                                 Style="{StaticResource DialogTextBoxStyle}"
+                                                 Text="{Binding ReviewReplaceText, UpdateSourceTrigger=PropertyChanged}"
+                                                 Margin="0,0,8,0" />
+                                        <Button Grid.Column="2"
+                                                Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                Command="{Binding FindInReviewTextCommand}"
+                                                Margin="0,0,8,0">
+                                            Find
+                                        </Button>
+                                        <Button Grid.Column="3"
+                                                Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                Command="{Binding ReplaceNextInReviewTextCommand}"
+                                                Margin="0,0,8,0">
+                                            Replace
+                                        </Button>
+                                        <Button Grid.Column="4"
+                                                Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                Command="{Binding ReplaceAllInReviewTextCommand}"
+                                                Margin="0,0,8,0">
+                                            All
+                                        </Button>
+                                        <Button Grid.Column="5"
+                                                Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                Command="{Binding GoToReviewLineCommand}">
+                                            Line
+                                        </Button>
+                                    </Grid>
+                                    <TextBlock Grid.Row="1"
+                                               Text="{Binding ReviewEditorToolStatus}"
+                                               Foreground="{StaticResource ShellMutedTextBrush}"
+                                               HorizontalAlignment="Right"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,8,0" />
+                                    <Border Grid.Row="2"
                                             Background="{StaticResource ShellMenuSurfaceBrush}"
                                             BorderBrush="{StaticResource ShellBorderBrush}"
                                             BorderThickness="1"
@@ -1073,26 +1417,211 @@
                                                                WordWrap="True"
                                                                Padding="12" />
                                     </Border>
-                                    <TextBlock Grid.Row="2"
-                                               Text="Patch review mode will attach here in Milestone 11."
-                                               Foreground="{StaticResource ShellMutedTextBrush}"
-                                               Margin="0,12,0,8" />
-                                    <ItemsControl Grid.Row="3" ItemsSource="{Binding ReviewVersions}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Grid Margin="0,0,0,6">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="120" />
-                                                        <ColumnDefinition Width="150" />
-                                                        <ColumnDefinition Width="*" />
-                                                    </Grid.ColumnDefinitions>
-                                                    <TextBlock Text="{Binding Type}" Foreground="{StaticResource ShellTextBrush}" />
-                                                    <TextBlock Grid.Column="1" Text="{Binding Created}" Foreground="{StaticResource ShellMutedTextBrush}" />
-                                                    <TextBlock Grid.Column="2" Text="{Binding FilePath}" Foreground="{StaticResource ShellMutedTextBrush}" TextTrimming="CharacterEllipsis" />
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                                    <Border Grid.Row="3"
+                                            Background="{StaticResource ShellMenuSurfaceBrush}"
+                                            BorderBrush="{StaticResource ShellBorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="10"
+                                            Margin="0,12,0,0">
+                                        <Grid>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+                                            <TextBlock Text="{Binding ReviewQualityStatus}"
+                                                       Foreground="{StaticResource ShellMutedTextBrush}"
+                                                       TextWrapping="Wrap" />
+                                            <ListBox Grid.Row="1"
+                                                     ItemsSource="{Binding ReviewQualityIssues}"
+                                                     Background="{StaticResource ShellMenuSurfaceBrush}"
+                                                     BorderThickness="0"
+                                                     Foreground="{StaticResource ShellTextBrush}"
+                                                     MaxHeight="120"
+                                                     Margin="0,8,0,0">
+                                                <ListBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Grid Margin="0,2,0,2">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="68" />
+                                                                <ColumnDefinition Width="76" />
+                                                                <ColumnDefinition Width="90" />
+                                                                <ColumnDefinition Width="*" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Text="{Binding Chapter}" Foreground="{StaticResource ShellTextBrush}" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding Location}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                            <TextBlock Grid.Column="2" Text="{Binding Match}" Foreground="{StaticResource ShellTextBrush}" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Grid.Column="3" Text="{Binding Snippet}" Foreground="{StaticResource ShellMutedTextBrush}" TextTrimming="CharacterEllipsis" />
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
+                                        </Grid>
+                                    </Border>
+                                    <Grid Grid.Row="4" Margin="0,12,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Margin="0,0,12,0">
+                                            <TextBlock Text="Patch Suggestions"
+                                                       Foreground="{StaticResource ShellTextBrush}"
+                                                       FontWeight="SemiBold"
+                                                       Margin="0,0,0,8" />
+                                            <Grid Margin="0,0,0,8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="90" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+                                                <TextBlock Text="Find" Foreground="{StaticResource ShellMutedTextBrush}" VerticalAlignment="Center" />
+                                                <TextBox Grid.Column="1"
+                                                         Style="{StaticResource DialogTextBoxStyle}"
+                                                         Text="{Binding ReviewPatchFind, UpdateSourceTrigger=PropertyChanged}"
+                                                         Margin="0,0,0,6" />
+                                                <TextBlock Grid.Row="1" Text="Replace" Foreground="{StaticResource ShellMutedTextBrush}" VerticalAlignment="Center" />
+                                                <TextBox Grid.Row="1"
+                                                         Grid.Column="1"
+                                                         Style="{StaticResource DialogTextBoxStyle}"
+                                                         Text="{Binding ReviewPatchReplace, UpdateSourceTrigger=PropertyChanged}"
+                                                         Margin="0,0,0,6" />
+                                                <TextBlock Grid.Row="2" Text="Reason" Foreground="{StaticResource ShellMutedTextBrush}" VerticalAlignment="Center" />
+                                                <TextBox Grid.Row="2"
+                                                         Grid.Column="1"
+                                                         Style="{StaticResource DialogTextBoxStyle}"
+                                                         Text="{Binding ReviewPatchReason, UpdateSourceTrigger=PropertyChanged}"
+                                                         Margin="0,0,0,6" />
+                                                <TextBlock Grid.Row="3" Text="Segment" Foreground="{StaticResource ShellMutedTextBrush}" VerticalAlignment="Center" />
+                                                <TextBox Grid.Row="3"
+                                                         Grid.Column="1"
+                                                         Style="{StaticResource DialogTextBoxStyle}"
+                                                         Text="{Binding ReviewPatchSegment, UpdateSourceTrigger=PropertyChanged}" />
+                                            </Grid>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Button Style="{StaticResource DialogPrimaryButtonStyle}"
+                                                        Command="{Binding GenerateAiReviewPatchesCommand}"
+                                                        Margin="0,0,8,0">
+                                                    AI Review
+                                                </Button>
+                                                <Button Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                        Command="{Binding CreateReviewPatchCommand}"
+                                                        Margin="0,0,8,0">
+                                                    Create
+                                                </Button>
+                                                <Button Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                        Command="{Binding UpdateReviewPatchCommand}"
+                                                        Margin="0,0,8,0">
+                                                    Update
+                                                </Button>
+                                                <Button Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                        Command="{Binding PreviewReviewPatchCommand}"
+                                                        Margin="0,0,8,0">
+                                                    Preview
+                                                </Button>
+                                                <Button Style="{StaticResource DialogPrimaryButtonStyle}"
+                                                        Command="{Binding AcceptReviewPatchCommand}"
+                                                        Margin="0,0,8,0">
+                                                    Accept
+                                                </Button>
+                                                <Button Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                        Command="{Binding RejectReviewPatchCommand}">
+                                                    Reject
+                                                </Button>
+                                                <Button Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                        Command="{Binding DeleteReviewPatchCommand}"
+                                                        Margin="8,0,0,0">
+                                                    Delete
+                                                </Button>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding AiReviewStatus}"
+                                                       Foreground="{StaticResource ShellMutedTextBrush}"
+                                                       Margin="0,8,0,0"
+                                                       TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <Grid Grid.Column="1">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="*" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+                                            <ListBox ItemsSource="{Binding ReviewPatches}"
+                                                     SelectedItem="{Binding SelectedReviewPatch}"
+                                                     Background="{StaticResource ShellMenuSurfaceBrush}"
+                                                     BorderBrush="{StaticResource ShellBorderBrush}"
+                                                     Foreground="{StaticResource ShellTextBrush}"
+                                                     MinHeight="126"
+                                                     Margin="0,0,0,8">
+                                                <ListBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Grid Margin="0,3,0,3">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="76" />
+                                                                <ColumnDefinition Width="90" />
+                                                                <ColumnDefinition Width="*" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Text="{Binding Status}" Foreground="{StaticResource ShellTextBrush}" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding Segment}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                            <TextBlock Grid.Column="2" Text="{Binding Reason}" Foreground="{StaticResource ShellMutedTextBrush}" TextTrimming="CharacterEllipsis" />
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
+                                            <TextBox Grid.Row="1"
+                                                     Style="{StaticResource DialogTextBoxStyle}"
+                                                     Text="{Binding ReviewPatchPreview, UpdateSourceTrigger=PropertyChanged}"
+                                                     AcceptsReturn="True"
+                                                     IsReadOnly="True"
+                                                     MinHeight="82" />
+                                        </Grid>
+                                    </Grid>
+                                    <Grid Grid.Row="5">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Version History"
+                                                       Foreground="{StaticResource ShellTextBrush}"
+                                                       FontWeight="SemiBold" />
+                                            <Button Grid.Column="1"
+                                                    Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                    Command="{Binding RestoreReviewVersionCommand}">
+                                                Restore
+                                            </Button>
+                                        </Grid>
+                                        <ListBox Grid.Row="1"
+                                                 ItemsSource="{Binding ReviewVersions}"
+                                                 SelectedItem="{Binding SelectedReviewVersion}"
+                                                 Background="{StaticResource ShellMenuSurfaceBrush}"
+                                                 BorderBrush="{StaticResource ShellBorderBrush}"
+                                                 Foreground="{StaticResource ShellTextBrush}"
+                                                 MaxHeight="150">
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="0,0,0,6">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="120" />
+                                                            <ColumnDefinition Width="150" />
+                                                            <ColumnDefinition Width="140" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="{Binding Type}" Foreground="{StaticResource ShellTextBrush}" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding Created}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                        <TextBlock Grid.Column="2" Text="{Binding Author}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                        <TextBlock Grid.Column="3" Text="{Binding Notes}" Foreground="{StaticResource ShellMutedTextBrush}" TextTrimming="CharacterEllipsis" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                    </Grid>
                                 </Grid>
                             </Border>
                             <Border Background="{StaticResource ShellElevatedSurfaceBrush}"
@@ -1103,12 +1632,12 @@
                                     Margin="0,0,0,16"
                                     Visibility="{Binding SettingsVisibility}">
                                 <StackPanel>
-                                    <TextBlock Text="Prompt Settings"
+                                    <TextBlock Text="Fallback Prompt Setting"
                                                Foreground="{StaticResource ShellTextBrush}"
                                                FontSize="16"
                                                FontWeight="SemiBold"
                                                Margin="0,0,0,12" />
-                                    <TextBlock Text="Translation Style Prompt"
+                                    <TextBlock Text="Default style prompt used only when a selected Prompt Profile has no style prompt"
                                                Foreground="{StaticResource ShellMutedTextBrush}"
                                                Margin="0,0,0,8" />
                                     <TextBox Style="{StaticResource DialogTextBoxStyle}"
@@ -1119,9 +1648,147 @@
                                              Margin="0,0,0,12" />
                                     <Button Style="{StaticResource DialogPrimaryButtonStyle}"
                                             Command="{Binding SavePromptSettingsCommand}"
-                                            HorizontalAlignment="Left">
-                                        Save Prompt
+                                            HorizontalAlignment="Left"
+                                            Margin="0,0,0,20">
+                                        Save Fallback
                                     </Button>
+                                    <TextBlock Text="Stabilization"
+                                               Foreground="{StaticResource ShellTextBrush}"
+                                               FontSize="16"
+                                               FontWeight="SemiBold"
+                                               Margin="0,0,0,12" />
+                                    <TextBlock Text="{Binding StabilizationStatus}"
+                                               Foreground="{StaticResource ShellMutedTextBrush}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,0,0,12" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                        <Button Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                Command="{Binding CreateProjectSnapshotCommand}"
+                                                Margin="0,0,8,0">
+                                            Create Snapshot
+                                        </Button>
+                                        <Button Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                Command="{Binding LoadAppLogsCommand}"
+                                                Margin="0,0,8,0">
+                                            Load Logs
+                                        </Button>
+                                        <Button Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                Command="{Binding ResetSettingsCommand}">
+                                            Reset Settings
+                                        </Button>
+                                    </StackPanel>
+                                    <TextBox Style="{StaticResource DialogTextBoxStyle}"
+                                             Text="{Binding AppLogsText, UpdateSourceTrigger=PropertyChanged}"
+                                             AcceptsReturn="True"
+                                             TextWrapping="Wrap"
+                                             IsReadOnly="True"
+                                             MinHeight="180" />
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{StaticResource ShellElevatedSurfaceBrush}"
+                                    BorderBrush="{StaticResource ShellBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="24"
+                                    Margin="0,0,0,16"
+                                    Visibility="{Binding ExportVisibility}">
+                                <StackPanel>
+                                    <TextBlock Text="TXT Export"
+                                               Foreground="{StaticResource ShellTextBrush}"
+                                               FontSize="16"
+                                               FontWeight="SemiBold"
+                                               Margin="0,0,0,14" />
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="170" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Export Folder"
+                                                   Foreground="{StaticResource ShellMutedTextBrush}"
+                                                   VerticalAlignment="Center" />
+                                        <TextBox Grid.Column="1"
+                                                 Style="{StaticResource DialogTextBoxStyle}"
+                                                 Text="{Binding ExportTargetDirectory, UpdateSourceTrigger=PropertyChanged}"
+                                                 Margin="0,0,8,0" />
+                                        <Button Grid.Column="2"
+                                                Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                Command="{Binding SelectExportFolderCommand}">
+                                            Browse
+                                        </Button>
+                                    </Grid>
+                                    <Grid Margin="0,0,0,14">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="170" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Source"
+                                                   Foreground="{StaticResource ShellMutedTextBrush}"
+                                                   VerticalAlignment="Top"
+                                                   Margin="0,2,0,0" />
+                                        <StackPanel Grid.Column="1">
+                                            <RadioButton Content="Approved chapters only"
+                                                         Foreground="{StaticResource ShellTextBrush}"
+                                                         IsChecked="{Binding ExportApprovedOnly}"
+                                                         Margin="0,0,0,8" />
+                                            <RadioButton Content="All translated chapters"
+                                                         Foreground="{StaticResource ShellTextBrush}"
+                                                         IsChecked="{Binding ExportAllTranslated}" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Grid Margin="0,0,0,16">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="170" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Output"
+                                                   Foreground="{StaticResource ShellMutedTextBrush}"
+                                                   VerticalAlignment="Top"
+                                                   Margin="0,2,0,0" />
+                                        <StackPanel Grid.Column="1">
+                                            <CheckBox Content="Per-chapter TXT files"
+                                                      Foreground="{StaticResource ShellTextBrush}"
+                                                      IsChecked="{Binding ExportPerChapterFiles}"
+                                                      Margin="0,0,0,8" />
+                                            <CheckBox Content="Merged full_novel.txt"
+                                                      Foreground="{StaticResource ShellTextBrush}"
+                                                      IsChecked="{Binding ExportMergedNovel}" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Grid Margin="0,0,0,14">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="170" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="EPUB"
+                                                   Foreground="{StaticResource ShellMutedTextBrush}"
+                                                   VerticalAlignment="Center" />
+                                        <CheckBox Grid.Column="1"
+                                                  Content="Include valid project cover if available"
+                                                  Foreground="{StaticResource ShellTextBrush}"
+                                                  IsChecked="{Binding ExportEpubIncludeCover}" />
+                                    </Grid>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                                        <Button Style="{StaticResource DialogPrimaryButtonStyle}"
+                                                Command="{Binding ExportTxtCommand}"
+                                                Margin="0,0,8,0">
+                                            Export TXT
+                                        </Button>
+                                        <Button Style="{StaticResource DialogPrimaryButtonStyle}"
+                                                Command="{Binding ExportEpubCommand}">
+                                            Export EPUB
+                                        </Button>
+                                    </StackPanel>
+                                    <Border Background="{StaticResource ShellMenuSurfaceBrush}"
+                                            BorderBrush="{StaticResource ShellBorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="10"
+                                            MinHeight="90">
+                                        <TextBlock Text="{Binding ExportResultText}"
+                                                   Foreground="{StaticResource ShellTextBrush}"
+                                                   TextWrapping="Wrap" />
+                                    </Border>
                                 </StackPanel>
                             </Border>
                             <Border Background="{StaticResource ShellElevatedSurfaceBrush}"
@@ -1130,12 +1797,13 @@
                                     CornerRadius="6"
                                     Padding="24"
                                     MinHeight="280">
-                                <TextBlock Text="{Binding CurrentPage.PlaceholderText}"
+                                <TextBlock Text="{Binding CurrentPage.DetailText}"
                                            Foreground="{StaticResource ShellMutedTextBrush}"
                                            FontSize="15"
                                            TextWrapping="Wrap" />
                             </Border>
                         </StackPanel>
+                        </ScrollViewer>
                     </Border>
                 </Grid>
             </Grid>

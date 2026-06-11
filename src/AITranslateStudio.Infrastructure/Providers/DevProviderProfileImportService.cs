@@ -35,7 +35,7 @@ public sealed partial class DevProviderProfileImportService : IProviderProfileIm
 
             var existingProfile = existingProfiles.FirstOrDefault(existing => string.Equals(existing.Name, profile.Name, StringComparison.OrdinalIgnoreCase));
             var keyReferences = profile.Keys
-                .Select((key, index) => new ProviderKeyReference
+                .Select((key, index) => new ProviderKey
                 {
                     DisplayName = $"{profile.Name} Key {index + 1}",
                     EncryptedSecretReference = _secretProtector.Protect(key),
@@ -93,23 +93,59 @@ public sealed partial class DevProviderProfileImportService : IProviderProfileIm
                 "{}");
         }
 
-        var baiduMatch = BaiduCommentRegex().Match(text);
-
-        if (baiduMatch.Success)
+        var baiduCredentials = ParseBaiduCredentials(text);
+        if (baiduCredentials is not null)
         {
-            var appId = baiduMatch.Groups["appId"].Value.Trim();
-            var secret = baiduMatch.Groups["secret"].Value.Trim();
-
-            if (!string.IsNullOrWhiteSpace(appId) && !string.IsNullOrWhiteSpace(secret))
-            {
-                yield return new ParsedProviderProfile(
-                    "baidu",
-                    "baidu",
-                    ProviderCategory.MachineTranslation,
-                    [$"{appId}:{secret}"],
-                    "{}");
-            }
+            yield return new ParsedProviderProfile(
+                "baidu",
+                "baidu",
+                ProviderCategory.MachineTranslation,
+                [$"{baiduCredentials.Value.AppId}:{baiduCredentials.Value.SecretKey}"],
+                "{}");
         }
+    }
+
+    private static (string AppId, string SecretKey)? ParseBaiduCredentials(string text)
+    {
+        var appId = ExtractConfigValue(text, "APP ID");
+        var key = ExtractConfigValue(text, "KEY");
+
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            key = ExtractConfigValue(text, "密钥");
+        }
+
+        return string.IsNullOrWhiteSpace(appId) || string.IsNullOrWhiteSpace(key)
+            ? null
+            : (appId, key);
+    }
+
+    private static string ExtractConfigValue(string text, string label)
+    {
+        foreach (var line in text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n'))
+        {
+            var trimmed = line.Trim().TrimStart('<', '!', '-', ' ').TrimEnd('-', '>', ' ');
+            var separatorIndex = trimmed.IndexOf('：');
+            if (separatorIndex < 0)
+            {
+                separatorIndex = trimmed.IndexOf(':');
+            }
+
+            if (separatorIndex <= 0)
+            {
+                continue;
+            }
+
+            var key = trimmed[..separatorIndex].Trim();
+            if (!string.Equals(key, label, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            return trimmed[(separatorIndex + 1)..].Trim();
+        }
+
+        return string.Empty;
     }
 
     private static string NormalizeProviderId(string name)
@@ -129,9 +165,6 @@ public sealed partial class DevProviderProfileImportService : IProviderProfileIm
 
     [GeneratedRegex("\"(?<name>[^\"]+)\"\\s*:\\s*\\[(?<values>[^\\]]*)\\]", RegexOptions.Multiline)]
     private static partial Regex ProfileLineRegex();
-
-    [GeneratedRegex("APP ID：(?<appId>[^\\r\\n]+)[\\s\\S]*?密钥：(?<secret>[^\\r\\n<]+)", RegexOptions.Multiline)]
-    private static partial Regex BaiduCommentRegex();
 
     private sealed record ParsedProviderProfile(
         string Name,

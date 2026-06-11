@@ -24,8 +24,19 @@ public sealed class TranslationPromptBuilder : ITranslationPromptBuilder
             .AppendLine("# Core")
             .AppendLine(LockedCorePrompt)
             .AppendLine()
+            .AppendLine("# Translation Profile")
+            .AppendLine($"Source language: {Fallback(request.SourceLanguage, "auto")}")
+            .AppendLine($"Target language: {Fallback(request.TargetLanguage, "vi-VN")}")
+            .AppendLine($"Genre: {Fallback(request.Genre, "General")}")
+            .AppendLine()
             .AppendLine("# Style")
             .AppendLine(stylePrompt)
+            .AppendLine()
+            .AppendLine("# Terminology Rules")
+            .AppendLine(Fallback(request.TerminologyRules, "(none)"))
+            .AppendLine()
+            .AppendLine("# Output Rules")
+            .AppendLine(Fallback(request.OutputRules, "Return only translated content."))
             .AppendLine()
             .AppendLine("# Glossary")
             .AppendLine(string.IsNullOrWhiteSpace(glossary) ? "(none)" : glossary)
@@ -42,6 +53,11 @@ public sealed class TranslationPromptBuilder : ITranslationPromptBuilder
             SourceText = request.ProtectedSourceText,
             FullPrompt = fullPrompt
         };
+    }
+
+    private static string Fallback(string value, string fallback)
+    {
+        return string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
     }
 
     private static string BuildGlossary(IReadOnlyList<DictionaryEntry> entries)

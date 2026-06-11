@@ -1,4 +1,5 @@
 using AITranslateStudio.Application.Projects;
+using AITranslateStudio.Core.Providers;
 using AITranslateStudio.Core.Projects;
 
 namespace AITranslateStudio.App.Services;
@@ -17,13 +18,21 @@ public interface IProjectDialogService
 
     string? ShowOpenProviderProfileConfigDialog();
 
+    ProviderProfileDialogResult? ShowProviderProfileDialog(IReadOnlyList<ProviderCatalog> catalogs, ProviderProfileDialogResult initialValue);
+
+    ProviderKeyDialogResult? ShowProviderKeyDialog(string providerId, string profileName);
+
     string? ShowOpenDictionaryImportDialog();
 
     string? ShowSaveDictionaryExportDialog();
 
-    string? ShowTextInput(string title, string label, string initialValue);
+    string? ShowSelectExportFolderDialog();
+
+    string? ShowTextInput(string title, string label, string initialValue, bool isMultiline = false);
 
     void ShowError(string message, string title = "AI Translate Studio");
 
     void ShowInfo(string message, string title = "AI Translate Studio");
+
+    bool ShowConfirmation(string message, string title = "AI Translate Studio");
 }

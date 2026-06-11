@@ -4,6 +4,8 @@ public sealed record TranslationJobItem
 {
     public Guid Id { get; init; } = Guid.NewGuid();
 
+    public string ChapterSourceFilePath { get; init; } = string.Empty;
+
     public int SegmentIndex { get; init; }
 
     public string SourceText { get; init; } = string.Empty;

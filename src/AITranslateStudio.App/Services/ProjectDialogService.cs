@@ -1,5 +1,6 @@
 using AITranslateStudio.App.Dialogs;
 using AITranslateStudio.Application.Projects;
+using AITranslateStudio.Core.Providers;
 using AITranslateStudio.Core.Projects;
 using Microsoft.Win32;
 using System.Windows;
@@ -83,6 +84,26 @@ internal sealed class ProjectDialogService : IProjectDialogService
             : null;
     }
 
+    public ProviderProfileDialogResult? ShowProviderProfileDialog(IReadOnlyList<ProviderCatalog> catalogs, ProviderProfileDialogResult initialValue)
+    {
+        var dialog = new ProviderProfileDialog(catalogs, initialValue)
+        {
+            Owner = System.Windows.Application.Current.MainWindow
+        };
+
+        return dialog.ShowDialog() == true ? dialog.Result : null;
+    }
+
+    public ProviderKeyDialogResult? ShowProviderKeyDialog(string providerId, string profileName)
+    {
+        var dialog = new ProviderKeyDialog(providerId, profileName)
+        {
+            Owner = System.Windows.Application.Current.MainWindow
+        };
+
+        return dialog.ShowDialog() == true ? dialog.Result : null;
+    }
+
     public string? ShowOpenDictionaryImportDialog()
     {
         var dialog = new Microsoft.Win32.OpenFileDialog
@@ -113,30 +134,42 @@ internal sealed class ProjectDialogService : IProjectDialogService
             : null;
     }
 
-    public string? ShowTextInput(string title, string label, string initialValue)
+    public string? ShowSelectExportFolderDialog()
     {
-        var value = Microsoft.VisualBasic.Interaction.InputBox(label, title, initialValue);
+        using var dialog = new Forms.FolderBrowserDialog
+        {
+            Description = "Select TXT export folder",
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = true
+        };
 
-        return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        return dialog.ShowDialog() == Forms.DialogResult.OK ? dialog.SelectedPath : null;
+    }
+
+    public string? ShowTextInput(string title, string label, string initialValue, bool isMultiline = false)
+    {
+        var dialog = new TextInputDialog(title, label, initialValue, isMultiline)
+        {
+            Owner = System.Windows.Application.Current.MainWindow
+        };
+
+        return dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.Value)
+            ? dialog.Value
+            : null;
     }
 
     public void ShowError(string message, string title = "AI Translate Studio")
     {
-        System.Windows.MessageBox.Show(
-            System.Windows.Application.Current.MainWindow,
-            message,
-            title,
-            System.Windows.MessageBoxButton.OK,
-            System.Windows.MessageBoxImage.Error);
+        AppMessageDialog.Show(System.Windows.Application.Current.MainWindow, title, message, AppMessageDialogKind.Error);
     }
 
     public void ShowInfo(string message, string title = "AI Translate Studio")
     {
-        System.Windows.MessageBox.Show(
-            System.Windows.Application.Current.MainWindow,
-            message,
-            title,
-            System.Windows.MessageBoxButton.OK,
-            System.Windows.MessageBoxImage.Information);
+        AppMessageDialog.Show(System.Windows.Application.Current.MainWindow, title, message, AppMessageDialogKind.Info);
+    }
+
+    public bool ShowConfirmation(string message, string title = "AI Translate Studio")
+    {
+        return AppMessageDialog.Confirm(System.Windows.Application.Current.MainWindow, title, message);
     }
 }

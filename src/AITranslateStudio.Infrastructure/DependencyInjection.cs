@@ -1,6 +1,7 @@
 using AITranslateStudio.Application.Settings;
 using AITranslateStudio.Application.Chapters;
 using AITranslateStudio.Application.Dictionaries;
+using AITranslateStudio.Application.Exporting;
 using AITranslateStudio.Application.Importing;
 using AITranslateStudio.Application.Jobs;
 using AITranslateStudio.Application.Projects;
@@ -8,8 +9,10 @@ using AITranslateStudio.Application.Providers;
 using AITranslateStudio.Application.Reviews;
 using AITranslateStudio.Application.Segments;
 using AITranslateStudio.Application.Translation;
+using AITranslateStudio.Application.Stabilization;
 using AITranslateStudio.Infrastructure.Chapters;
 using AITranslateStudio.Infrastructure.Dictionaries;
+using AITranslateStudio.Infrastructure.Exporting;
 using AITranslateStudio.Infrastructure.Importing;
 using AITranslateStudio.Infrastructure.Jobs;
 using AITranslateStudio.Infrastructure.Projects;
@@ -17,6 +20,7 @@ using AITranslateStudio.Infrastructure.Providers;
 using AITranslateStudio.Infrastructure.Reviews;
 using AITranslateStudio.Infrastructure.Segments;
 using AITranslateStudio.Infrastructure.Settings;
+using AITranslateStudio.Infrastructure.Stabilization;
 using AITranslateStudio.Infrastructure.Translation;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -27,13 +31,18 @@ public static class DependencyInjection
     public static IServiceCollection AddInfrastructureServices(this IServiceCollection services)
     {
         services.AddSingleton<IAppSettingsService, JsonAppSettingsService>();
+        services.AddSingleton<IAppLogService, FileSystemAppLogService>();
+        services.AddSingleton<ICrashRecoveryService, FileSystemCrashRecoveryService>();
         services.AddSingleton<IChapterService, FileSystemChapterService>();
         services.AddSingleton<IDictionaryService, FileSystemDictionaryService>();
+        services.AddSingleton<IEpubExportService, FileSystemEpubExportService>();
+        services.AddSingleton<ITextExportService, FileSystemTextExportService>();
 #pragma warning disable CA1416
         services.AddSingleton<IProviderSecretProtector, DpapiProviderSecretProtector>();
 #pragma warning restore CA1416
         services.AddSingleton<IProviderProfileImportService, DevProviderProfileImportService>();
         services.AddSingleton<IProjectStorage, FileSystemProjectStorage>();
+        services.AddSingleton<IProjectSnapshotService, FileSystemProjectSnapshotService>();
         services.AddSingleton<IReviewService, FileSystemReviewService>();
         services.AddSingleton<ISourceImportService, FileSystemSourceImportService>();
         services.AddSingleton<ISegmentService, FileSystemSegmentService>();

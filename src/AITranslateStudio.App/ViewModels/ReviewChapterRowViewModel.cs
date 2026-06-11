@@ -9,6 +9,7 @@ public sealed class ReviewChapterRowViewModel
         Chapter = chapter;
         Number = chapter.ChapterNumber.ToString("0000");
         Title = chapter.Title;
+        DisplayName = $"{Number} - {Title}";
         Status = chapter.Status.ToString();
         WordCount = chapter.WordCount.ToString("N0");
         LastModified = chapter.UpdatedAtUtc.ToLocalTime().ToString("g");
@@ -20,6 +21,8 @@ public sealed class ReviewChapterRowViewModel
     public string Number { get; }
 
     public string Title { get; }
+
+    public string DisplayName { get; }
 
     public string Status { get; }
 

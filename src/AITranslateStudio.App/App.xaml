@@ -37,6 +37,13 @@
             <SolidColorBrush x:Key="ShellButtonHoverBrush" Color="{StaticResource ShellButtonHoverColor}" />
             <SolidColorBrush x:Key="ShellCloseHoverBrush" Color="{StaticResource ShellCloseHoverColor}" />
 
+            <SolidColorBrush x:Key="{x:Static SystemColors.MenuBrushKey}" Color="{StaticResource ShellMenuSurfaceColor}" />
+            <SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="{StaticResource ShellMenuSurfaceColor}" />
+            <SolidColorBrush x:Key="{x:Static SystemColors.WindowBrushKey}" Color="{StaticResource ShellMenuSurfaceColor}" />
+            <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="{StaticResource ShellButtonHoverColor}" />
+            <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="{StaticResource ShellTextColor}" />
+            <SolidColorBrush x:Key="{x:Static SystemColors.ControlTextBrushKey}" Color="{StaticResource ShellTextColor}" />
+
             <Style x:Key="TitleBarButtonStyle" TargetType="Button">
                 <Setter Property="Width" Value="44" />
                 <Setter Property="Height" Value="36" />
@@ -153,6 +160,41 @@
                 <Setter Property="Padding" Value="14,7" />
             </Style>
 
+            <Style TargetType="ToolTip">
+                <Setter Property="Background" Value="{StaticResource ShellMenuSurfaceBrush}" />
+                <Setter Property="Foreground" Value="{StaticResource ShellTextBrush}" />
+                <Setter Property="BorderBrush" Value="{StaticResource ShellBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Padding" Value="8,5" />
+            </Style>
+
+            <Style TargetType="ListBoxItem">
+                <Setter Property="Foreground" Value="{StaticResource ShellTextBrush}" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Padding" Value="6,4" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                            <Border x:Name="Root"
+                                    Background="{TemplateBinding Background}"
+                                    CornerRadius="4"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Root" Property="Background" Value="{StaticResource ShellButtonHoverBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="Root" Property="Background" Value="{StaticResource ShellElevatedSurfaceBrush}" />
+                                    <Setter Property="Foreground" Value="{StaticResource ShellTextBrush}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
             <Style x:Key="DialogLabelStyle" TargetType="TextBlock">
                 <Setter Property="Margin" Value="0,6,14,10" />
                 <Setter Property="VerticalAlignment" Value="Center" />
@@ -167,6 +209,137 @@
                 <Setter Property="CaretBrush" Value="{StaticResource ShellTextBrush}" />
                 <Setter Property="BorderBrush" Value="{StaticResource ShellBorderBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
+            </Style>
+
+            <Style x:Key="DialogComboBoxStyle" TargetType="ComboBox">
+                <Setter Property="Height" Value="34" />
+                <Setter Property="Padding" Value="9,0" />
+                <Setter Property="Background" Value="{StaticResource ShellMenuSurfaceBrush}" />
+                <Setter Property="Foreground" Value="{StaticResource ShellTextBrush}" />
+                <Setter Property="BorderBrush" Value="{StaticResource ShellBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="ItemContainerStyle">
+                    <Setter.Value>
+                        <Style TargetType="ComboBoxItem">
+                            <Setter Property="Background" Value="{StaticResource ShellMenuSurfaceBrush}" />
+                            <Setter Property="Foreground" Value="{StaticResource ShellTextBrush}" />
+                            <Setter Property="Padding" Value="9,6" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ComboBoxItem">
+                                        <Border x:Name="Root"
+                                                Background="{TemplateBinding Background}"
+                                                Padding="{TemplateBinding Padding}">
+                                            <ContentPresenter />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Root" Property="Background" Value="{StaticResource ShellButtonHoverBrush}" />
+                                            </Trigger>
+                                            <Trigger Property="IsHighlighted" Value="True">
+                                                <Setter TargetName="Root" Property="Background" Value="{StaticResource ShellButtonHoverBrush}" />
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="Root" Property="Background" Value="{StaticResource ShellElevatedSurfaceBrush}" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </Setter.Value>
+                </Setter>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ComboBox">
+                            <Grid>
+                                <ToggleButton x:Name="ToggleButton"
+                                              IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                              ClickMode="Press"
+                                              Focusable="False">
+                                    <ToggleButton.Template>
+                                        <ControlTemplate TargetType="ToggleButton">
+                                            <Border x:Name="Root"
+                                                    Background="{TemplateBinding Background}"
+                                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                                    CornerRadius="4">
+                                                <Grid>
+                                                    <ContentPresenter HorizontalAlignment="Left"
+                                                                      VerticalAlignment="Center"
+                                                                      Margin="{TemplateBinding Padding}" />
+                                                    <Path Data="M 0 0 L 4 4 L 8 0 Z"
+                                                          Width="8"
+                                                          Height="4"
+                                                          Stretch="Fill"
+                                                          Fill="{StaticResource ShellMutedTextBrush}"
+                                                          HorizontalAlignment="Right"
+                                                          VerticalAlignment="Center"
+                                                          Margin="0,0,10,0" />
+                                                </Grid>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Root" Property="Background" Value="{StaticResource ShellButtonHoverBrush}" />
+                                                </Trigger>
+                                                <Trigger Property="IsChecked" Value="True">
+                                                    <Setter TargetName="Root" Property="Background" Value="{StaticResource ShellSurfaceBrush}" />
+                                                    <Setter TargetName="Root" Property="BorderBrush" Value="{StaticResource ShellAccentBrush}" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </ToggleButton.Template>
+                                    <ToggleButton.Background>
+                                        <Binding Path="Background" RelativeSource="{RelativeSource TemplatedParent}" />
+                                    </ToggleButton.Background>
+                                    <ToggleButton.BorderBrush>
+                                        <Binding Path="BorderBrush" RelativeSource="{RelativeSource TemplatedParent}" />
+                                    </ToggleButton.BorderBrush>
+                                    <ToggleButton.BorderThickness>
+                                        <Binding Path="BorderThickness" RelativeSource="{RelativeSource TemplatedParent}" />
+                                    </ToggleButton.BorderThickness>
+                                    <ToggleButton.Padding>
+                                        <Binding Path="Padding" RelativeSource="{RelativeSource TemplatedParent}" />
+                                    </ToggleButton.Padding>
+                                </ToggleButton>
+                                <ContentPresenter x:Name="ContentSite"
+                                                  Content="{TemplateBinding SelectionBoxItem}"
+                                                  ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                                  ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                                  IsHitTestVisible="False"
+                                                  Margin="{TemplateBinding Padding}"
+                                                  HorizontalAlignment="Left"
+                                                  VerticalAlignment="Center" />
+                                <Popup x:Name="Popup"
+                                       AllowsTransparency="True"
+                                       Focusable="False"
+                                       IsOpen="{TemplateBinding IsDropDownOpen}"
+                                       Placement="Bottom"
+                                       PopupAnimation="Slide">
+                                    <Border Background="{StaticResource ShellMenuSurfaceBrush}"
+                                            BorderBrush="{StaticResource ShellBorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                            MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                                        <ScrollViewer Margin="0"
+                                                      SnapsToDevicePixels="True">
+                                            <ItemsPresenter />
+                                        </ScrollViewer>
+                                    </Border>
+                                </Popup>
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="HasItems" Value="False">
+                                    <Setter TargetName="Popup" Property="MinHeight" Value="34" />
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Opacity" Value="0.55" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
             </Style>
 
             <Style x:Key="DialogSecondaryButtonStyle" TargetType="Button">

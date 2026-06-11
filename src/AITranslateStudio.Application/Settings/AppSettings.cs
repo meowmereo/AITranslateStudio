@@ -1,4 +1,6 @@
 using AITranslateStudio.Core.Providers;
+using AITranslateStudio.Core.Prompts;
+using AITranslateStudio.Core.Translation;
 
 namespace AITranslateStudio.Application.Settings;
 
@@ -13,4 +15,8 @@ public sealed record AppSettings
     public IReadOnlyList<RecentProjectInfo> RecentProjects { get; init; } = [];
 
     public IReadOnlyList<ProviderProfile> ProviderProfiles { get; init; } = [];
+
+    public IReadOnlyList<PromptProfile> PromptProfiles { get; init; } = [];
+
+    public IReadOnlyList<TranslationPreset> TranslationPresets { get; init; } = [];
 }

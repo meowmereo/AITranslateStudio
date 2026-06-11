@@ -1,6 +1,6 @@
 namespace AITranslateStudio.Core.Providers;
 
-public sealed record ProviderKeyReference
+public sealed record ProviderKey
 {
     public Guid Id { get; init; } = Guid.NewGuid();
 
@@ -12,5 +12,9 @@ public sealed record ProviderKeyReference
 
     public int Priority { get; init; } = 1;
 
+    public DateTimeOffset? CooldownUntilUtc { get; init; }
+
     public DateTimeOffset? LastUsedAtUtc { get; init; }
+
+    public string LastError { get; init; } = string.Empty;
 }

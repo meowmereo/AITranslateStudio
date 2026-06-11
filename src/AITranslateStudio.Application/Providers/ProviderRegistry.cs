@@ -16,7 +16,15 @@ public sealed class ProviderRegistry : IProviderRegistry
 
     public ITranslationProvider GetProvider(string providerId)
     {
-        return _providers.FirstOrDefault(provider => string.Equals(provider.Descriptor.ProviderId, providerId, StringComparison.OrdinalIgnoreCase))
+        var normalizedProviderId = NormalizeProviderId(providerId);
+        return _providers.FirstOrDefault(provider => string.Equals(provider.Descriptor.ProviderId, normalizedProviderId, StringComparison.OrdinalIgnoreCase))
             ?? throw new InvalidOperationException($"Provider '{providerId}' is not registered.");
+    }
+
+    private static string NormalizeProviderId(string providerId)
+    {
+        return string.Equals(providerId, "openai.compat", StringComparison.OrdinalIgnoreCase)
+            ? "openai"
+            : providerId;
     }
 }

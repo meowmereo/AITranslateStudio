@@ -1,0 +1,74 @@
+<Window x:Class="AITranslateStudio.App.Dialogs.AppMessageDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+        Title="AI Translate Studio"
+        Width="460"
+        Height="Auto"
+        MinWidth="420"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="{StaticResource ShellBackgroundBrush}">
+    <Border Padding="22"
+            Background="{StaticResource ShellSurfaceBrush}"
+            BorderBrush="{StaticResource ShellBorderBrush}"
+            BorderThickness="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Width="42"
+                    Height="42"
+                    CornerRadius="21"
+                    Background="{StaticResource ShellElevatedSurfaceBrush}"
+                    Margin="0,0,14,0">
+                <materialDesign:PackIcon x:Name="DialogIcon"
+                                         Width="23"
+                                         Height="23"
+                                         HorizontalAlignment="Center"
+                                         VerticalAlignment="Center"
+                                         Foreground="{StaticResource ShellAccentBrush}" />
+            </Border>
+
+            <TextBlock x:Name="TitleTextBlock"
+                       Grid.Column="1"
+                       Foreground="{StaticResource ShellTextBrush}"
+                       FontSize="18"
+                       FontWeight="SemiBold"
+                       TextWrapping="Wrap" />
+
+            <TextBlock x:Name="MessageTextBlock"
+                       Grid.Row="1"
+                       Grid.ColumnSpan="2"
+                       Margin="0,18,0,0"
+                       Foreground="{StaticResource ShellMutedTextBrush}"
+                       TextWrapping="Wrap" />
+
+            <StackPanel Grid.Row="2"
+                        Grid.ColumnSpan="2"
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Right"
+                        Margin="0,22,0,0">
+                <Button x:Name="CancelButton"
+                        Style="{StaticResource DialogSecondaryButtonStyle}"
+                        Width="96"
+                        Margin="0,0,8,0"
+                        Click="Cancel_OnClick"
+                        Content="Cancel" />
+                <Button x:Name="OkButton"
+                        Style="{StaticResource DialogPrimaryButtonStyle}"
+                        Width="96"
+                        Click="Ok_OnClick"
+                        Content="OK" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

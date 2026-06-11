@@ -427,6 +427,47 @@ The MVP should allow users to:
 
 ---
 
+## Milestone 15 — Quick Start Workflow
+
+### Tasks
+
+* Treat Quick Start as a real user workflow, not a future idea.
+* Add a Quick Translate Folder entry point.
+* Add folder selection and automatic project creation.
+* Import supported files from the selected folder.
+* Auto-process chapters and generate segment plans.
+* Resolve provider profile, prompt profile, translation preset, and segment settings.
+* Block start when no real provider profile is configured.
+* Show a confirmation screen before translation starts:
+
+  * chapter count
+  * estimated segment count
+  * provider
+  * model
+  * prompt profile
+  * dictionary setting
+  * output mode
+
+* Create and run translation jobs sequentially.
+* Move completed translated chapters into the review queue.
+* Open the Review Queue or first translated chapter after completion.
+* Show progress and failure summary.
+* Add regression coverage for the full workflow.
+
+### Done When
+
+* User can select a folder and start translation from a single workflow.
+* App creates a project automatically.
+* App imports and processes chapters automatically.
+* App generates segment plans automatically.
+* App creates and runs jobs with the selected real provider profile.
+* App does not silently use mock or simulation providers.
+* Completed chapters appear in Review Queue.
+* User can open translated chapters in the Editor.
+* Failed files, chapters, jobs, or segments are reported without losing completed work.
+
+---
+
 ## Deferred Features
 
 Do not implement during MVP unless explicitly requested:

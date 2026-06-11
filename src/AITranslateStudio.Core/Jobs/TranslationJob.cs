@@ -1,4 +1,5 @@
 using AITranslateStudio.Core.Providers;
+using AITranslateStudio.Core.Prompts;
 
 namespace AITranslateStudio.Core.Jobs;
 
@@ -12,7 +13,15 @@ public sealed record TranslationJob
 
     public string ChapterSourceFilePath { get; init; } = string.Empty;
 
+    public IReadOnlyList<string> ChapterSourceFilePaths { get; init; } = [];
+
+    public int ChapterCount => ChapterSourceFilePaths.Count > 0
+        ? ChapterSourceFilePaths.Count
+        : string.IsNullOrWhiteSpace(ChapterSourceFilePath) ? 0 : 1;
+
     public ProviderProfile ProviderProfile { get; init; } = new();
+
+    public PromptProfile PromptProfile { get; init; } = new();
 
     public IReadOnlyList<TranslationJobItem> Items { get; init; } = [];
 

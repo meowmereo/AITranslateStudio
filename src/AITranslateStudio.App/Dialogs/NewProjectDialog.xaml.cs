@@ -39,13 +39,13 @@ public partial class NewProjectDialog : Window
     {
         if (string.IsNullOrWhiteSpace(TitleTextBox.Text))
         {
-            System.Windows.MessageBox.Show(this, "Project title is required.", "New Project", MessageBoxButton.OK, MessageBoxImage.Warning);
+            AppMessageDialog.Show(this, "New Project", "Project title is required.", AppMessageDialogKind.Warning);
             return;
         }
 
         if (string.IsNullOrWhiteSpace(ParentDirectoryTextBox.Text))
         {
-            System.Windows.MessageBox.Show(this, "Project location is required.", "New Project", MessageBoxButton.OK, MessageBoxImage.Warning);
+            AppMessageDialog.Show(this, "New Project", "Project location is required.", AppMessageDialogKind.Warning);
             return;
         }
 

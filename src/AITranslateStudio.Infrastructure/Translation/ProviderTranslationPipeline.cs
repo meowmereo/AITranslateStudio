@@ -13,23 +13,26 @@ public sealed class ProviderTranslationPipeline : ITranslationPipeline
     private readonly IDictionaryService _dictionaryService;
     private readonly ITranslationPromptBuilder _promptBuilder;
     private readonly ITranslationOutputValidator _outputValidator;
-    private readonly IProviderRegistry _providerRegistry;
+    private readonly IProviderResolver _providerResolver;
     private readonly IProviderKeySelector _keySelector;
+    private readonly IProviderProfileService _providerProfileService;
     private readonly IAppSettingsService _settingsService;
 
     public ProviderTranslationPipeline(
         IDictionaryService dictionaryService,
         ITranslationPromptBuilder promptBuilder,
         ITranslationOutputValidator outputValidator,
-        IProviderRegistry providerRegistry,
+        IProviderResolver providerResolver,
         IProviderKeySelector keySelector,
+        IProviderProfileService providerProfileService,
         IAppSettingsService settingsService)
     {
         _dictionaryService = dictionaryService;
         _promptBuilder = promptBuilder;
         _outputValidator = outputValidator;
-        _providerRegistry = providerRegistry;
+        _providerResolver = providerResolver;
         _keySelector = keySelector;
+        _providerProfileService = providerProfileService;
         _settingsService = settingsService;
     }
 
@@ -37,33 +40,61 @@ public sealed class ProviderTranslationPipeline : ITranslationPipeline
     {
         var protection = await _dictionaryService.ProtectAsync(request.Workspace, request.SourceText, cancellationToken).ConfigureAwait(false);
         var settings = await _settingsService.LoadAsync(cancellationToken).ConfigureAwait(false);
+        var promptProfile = request.PromptProfile;
         var prompt = _promptBuilder.Build(new TranslationPromptRequest
         {
             ProtectedSourceText = protection.ProtectedText,
             GlossaryEntries = protection.Matches.Select(match => match.Entry).Concat(protection.Hints).ToArray(),
-            StylePrompt = settings.TranslationStylePrompt
+            StylePrompt = string.IsNullOrWhiteSpace(promptProfile.StylePrompt) ? settings.TranslationStylePrompt : promptProfile.StylePrompt,
+            SourceLanguage = promptProfile.SourceLanguage,
+            TargetLanguage = promptProfile.TargetLanguage,
+            Genre = promptProfile.Genre,
+            TerminologyRules = promptProfile.TerminologyRules,
+            OutputRules = promptProfile.OutputRules
         });
-        var provider = _providerRegistry.GetProvider(request.ProviderProfile.ProviderId);
-        var key = _keySelector.SelectKey(request.ProviderProfile);
+        var provider = _providerResolver.Resolve(request.ProviderProfile);
         var warnings = new List<string>();
+        var failedKeyIds = new HashSet<Guid>();
+        var activeProfile = request.ProviderProfile;
 
         for (var attempt = 1; attempt <= MaxAttempts; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var key = _keySelector.SelectKey(activeProfile, failedKeyIds)
+                ?? throw new InvalidOperationException($"No enabled provider key is available for profile '{activeProfile.Name}'. Check disabled keys, cooldowns, or key priority.");
 
-            var response = await provider.TranslateAsync(new TranslationProviderRequest
+            TranslationProviderResponse response;
+            try
             {
-                SourceText = protection.ProtectedText,
-                Prompt = prompt.FullPrompt,
-                Profile = request.ProviderProfile,
-                KeyReference = key,
-                Metadata = new Dictionary<string, string>
+                response = await provider.TranslateAsync(new TranslationProviderRequest
                 {
-                    ["pipeline"] = "translation",
-                    ["attempt"] = attempt.ToString(),
-                    ["glossaryEntryCount"] = prompt.DynamicGlossary.Length == 0 ? "0" : protection.Matches.Count.ToString()
-                }
-            }, cancellationToken).ConfigureAwait(false);
+                    SourceText = protection.ProtectedText,
+                    Prompt = prompt.FullPrompt,
+                    Profile = activeProfile,
+                    KeyReference = key,
+                    Temperature = activeProfile.Temperature,
+                    MaxOutputTokens = activeProfile.MaxOutputTokens,
+                    Metadata = new Dictionary<string, string>
+                    {
+                        ["pipeline"] = "translation",
+                        ["attempt"] = attempt.ToString(),
+                        ["glossaryEntryCount"] = prompt.DynamicGlossary.Length == 0 ? "0" : protection.Matches.Count.ToString(),
+                        ["sourceLanguage"] = promptProfile.SourceLanguage,
+                        ["targetLanguage"] = promptProfile.TargetLanguage
+                    }
+                }, cancellationToken).ConfigureAwait(false);
+                activeProfile = await _providerProfileService.MarkKeyUsedAsync(activeProfile.Id, key.Id, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
+            }
+            catch (ProviderRequestException ex) when (ex.ShouldTryNextKey)
+            {
+                failedKeyIds.Add(key.Id);
+                activeProfile = await _providerProfileService
+                    .MarkKeyFailedAsync(activeProfile.Id, key.Id, ex.Message, DateTimeOffset.UtcNow.AddMinutes(10), cancellationToken)
+                    .ConfigureAwait(false);
+                warnings.Add($"Attempt {attempt}: provider key '{key.DisplayName}' failed with {ex.FailureKind}; trying next key.");
+                attempt--;
+                continue;
+            }
 
             var validation = _outputValidator.Validate(protection, response.TranslatedText);
 

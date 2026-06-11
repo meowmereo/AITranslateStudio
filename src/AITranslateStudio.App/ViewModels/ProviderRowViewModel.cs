@@ -19,9 +19,12 @@ public sealed class ProviderRowViewModel
         Category = profile.Category.ToString();
         Capabilities = $"{profile.ModelId} | Keys: {profile.KeyPool.Count}";
         ProfileId = profile.Id;
+        Profile = profile;
     }
 
     public Guid? ProfileId { get; }
+
+    public AITranslateStudio.Core.Providers.ProviderProfile? Profile { get; }
 
     public string ProviderId { get; }
 

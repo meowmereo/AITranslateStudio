@@ -543,3 +543,134 @@ Acceptance:
 ```text
 Application ready for MVP release
 ```
+
+---
+
+# Phase 13 — Quick Start Workflow
+
+## Goal
+
+Add the real user workflow for translating a folder with minimal manual setup.
+
+This phase should orchestrate existing production services and must not duplicate import, chapter, segment, provider, job, or review logic.
+
+---
+
+### Task 077
+
+Define Quick Start request, result, progress, and failure summary models.
+
+Acceptance:
+
+```text
+Application layer exposes a workflow contract
+Core remains framework-independent
+UI does not contain the full orchestration logic
+```
+
+---
+
+### Task 078
+
+Create Quick Start orchestration service.
+
+Acceptance:
+
+```text
+Service can create a project
+Service can import a selected folder
+Service can auto-process chapters
+Service can generate segment plans
+```
+
+---
+
+### Task 079
+
+Resolve provider, prompt, preset, and segment settings.
+
+Acceptance:
+
+```text
+Selected provider profile is used when available
+First real provider profile is used by priority when no selection exists
+No mock profile or simulation fallback is created silently
+Start is blocked when no real provider profile exists
+```
+
+---
+
+### Task 080
+
+Add confirmation data for the Quick Start screen.
+
+Acceptance:
+
+```text
+Chapter count shown
+Estimated segment count shown
+Provider and model shown
+Prompt profile shown
+Dictionary setting shown
+Output mode shown
+```
+
+---
+
+### Task 081
+
+Run jobs sequentially and hand completed chapters to Review Queue.
+
+Acceptance:
+
+```text
+Jobs are created for included chapters
+Jobs run through the real translation pipeline
+Completed chapters appear in Review Queue
+The first completed chapter can be opened in Editor
+```
+
+---
+
+### Task 082
+
+Add workflow failure handling.
+
+Acceptance:
+
+```text
+Failed files are reported
+Failed chapters are reported
+Failed segments are reported
+Completed work remains persisted
+Retry Failed remains available through the job system
+```
+
+---
+
+### Task 083
+
+Add Quick Translate Folder UI entry point, confirmation screen, progress view, and final summary.
+
+Acceptance:
+
+```text
+User can start from one command
+User confirms before spending API credits
+Progress is visible during import, processing, translation, and review handoff
+Summary appears after completion
+```
+
+---
+
+### Task 084
+
+Add Quick Start regression tests.
+
+Acceptance:
+
+```text
+End-to-end workflow test covers project creation through review queue handoff
+Failure test covers failed segment without losing completed output
+Approved-content guard is tested
+```

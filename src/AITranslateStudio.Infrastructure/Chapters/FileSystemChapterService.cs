@@ -8,6 +8,47 @@ namespace AITranslateStudio.Infrastructure.Chapters;
 
 public sealed partial class FileSystemChapterService : IChapterService
 {
+    public async Task<AutoProcessChaptersResult> AutoProcessChaptersAsync(ProjectWorkspace workspace, CancellationToken cancellationToken = default)
+    {
+        var chaptersRoot = GetChaptersRoot(workspace);
+        var originalFileCount = Directory.EnumerateFiles(chaptersRoot, "*.txt").Count();
+        var mergedFilesSplit = 0;
+        var createdChapterFiles = 0;
+        var backupPaths = new List<string>();
+
+        foreach (var filePath in Directory.EnumerateFiles(chaptersRoot, "*.txt").OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToList())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (!File.Exists(filePath))
+            {
+                continue;
+            }
+
+            var text = await File.ReadAllTextAsync(filePath, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+            if (SplitMergedSections(text).Count <= 1)
+            {
+                continue;
+            }
+
+            var result = await SplitMergedChapterAsync(workspace, filePath, cancellationToken).ConfigureAwait(false);
+            mergedFilesSplit++;
+            createdChapterFiles += result.CreatedChapters.Count;
+            backupPaths.Add(result.OriginalFilePath);
+        }
+
+        var renamedChapterFiles = await NormalizeChapterFileNamesAsync(chaptersRoot, cancellationToken).ConfigureAwait(false);
+        var finalChapterCount = Directory.EnumerateFiles(chaptersRoot, "*.txt").Count();
+
+        return new AutoProcessChaptersResult(
+            originalFileCount,
+            finalChapterCount,
+            mergedFilesSplit,
+            createdChapterFiles,
+            renamedChapterFiles,
+            backupPaths);
+    }
+
     public async Task<ChapterCatalog> LoadCatalogAsync(ProjectWorkspace workspace, CancellationToken cancellationToken = default)
     {
         var chaptersRoot = GetChaptersRoot(workspace);
@@ -141,6 +182,24 @@ public sealed partial class FileSystemChapterService : IChapterService
         }
 
         return Task.CompletedTask;
+    }
+
+    public async Task<DeleteChapterResult> DeleteChapterAsync(ProjectWorkspace workspace, string sourceFilePath, CancellationToken cancellationToken = default)
+    {
+        var chaptersRoot = GetChaptersRoot(workspace);
+        var safeSourceFilePath = ResolveChapterPath(chaptersRoot, sourceFilePath);
+        var backupPath = await BackupDeletedChapterAsync(workspace, safeSourceFilePath, cancellationToken).ConfigureAwait(false);
+        var segmentPlanPath = GetSegmentPlanPath(workspace, safeSourceFilePath);
+        var deletedSegmentPlanPath = File.Exists(segmentPlanPath) ? segmentPlanPath : null;
+
+        File.Delete(safeSourceFilePath);
+
+        if (deletedSegmentPlanPath is not null)
+        {
+            File.Delete(deletedSegmentPlanPath);
+        }
+
+        return new DeleteChapterResult(safeSourceFilePath, backupPath, deletedSegmentPlanPath);
     }
 
     private static int? DetectChapterNumber(string filePath)
@@ -341,6 +400,49 @@ public sealed partial class FileSystemChapterService : IChapterService
         }
     }
 
+    private static async Task<int> NormalizeChapterFileNamesAsync(string chaptersRoot, CancellationToken cancellationToken)
+    {
+        var files = Directory.EnumerateFiles(chaptersRoot, "*.txt")
+            .OrderBy(path => DetectChapterNumber(path) ?? int.MaxValue)
+            .ThenBy(path => path, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var moves = files
+            .Select((path, index) => new
+            {
+                SourcePath = path,
+                TargetPath = Path.Combine(chaptersRoot, $"{index + 1:0000}.txt")
+            })
+            .Where(move => !string.Equals(Path.GetFullPath(move.SourcePath), Path.GetFullPath(move.TargetPath), StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        if (moves.Count == 0)
+        {
+            return 0;
+        }
+
+        var tempMoves = new List<(string TempPath, string TargetPath)>();
+
+        foreach (var move in moves)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var tempPath = Path.Combine(chaptersRoot, $".autoprocess-{Guid.NewGuid():N}.tmp");
+            File.Move(move.SourcePath, tempPath);
+            tempMoves.Add((tempPath, move.TargetPath));
+        }
+
+        foreach (var move in tempMoves)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            File.Move(move.TempPath, move.TargetPath, overwrite: true);
+            await Task.Yield();
+        }
+
+        return moves.Count;
+    }
+
     private static async Task<string> BackupSourceChapterAsync(ProjectWorkspace workspace, string sourceFilePath, CancellationToken cancellationToken)
     {
         var backupRoot = Path.Combine(workspace.RootPath, "work", "cache", "chapter-splits", DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmssfff"));
@@ -351,6 +453,24 @@ public sealed partial class FileSystemChapterService : IChapterService
         await using var destination = File.Create(backupPath);
         await source.CopyToAsync(destination, cancellationToken).ConfigureAwait(false);
         return backupPath;
+    }
+
+    private static async Task<string> BackupDeletedChapterAsync(ProjectWorkspace workspace, string sourceFilePath, CancellationToken cancellationToken)
+    {
+        var backupRoot = Path.Combine(workspace.RootPath, "work", "cache", "chapter-deletes", DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmssfff"));
+        Directory.CreateDirectory(backupRoot);
+
+        var backupPath = Path.Combine(backupRoot, Path.GetFileName(sourceFilePath));
+        await using var source = File.OpenRead(sourceFilePath);
+        await using var destination = File.Create(backupPath);
+        await source.CopyToAsync(destination, cancellationToken).ConfigureAwait(false);
+        return backupPath;
+    }
+
+    private static string GetSegmentPlanPath(ProjectWorkspace workspace, string sourceFilePath)
+    {
+        var chapterNumber = Path.GetFileNameWithoutExtension(sourceFilePath);
+        return Path.Combine(workspace.RootPath, "work", "segments", $"chapter-{chapterNumber}.json");
     }
 
     [GeneratedRegex("^(?<number>\\d+)")]

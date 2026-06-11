@@ -16,7 +16,13 @@ public sealed record ProviderProfile
 
     public int Priority { get; init; } = 1;
 
-    public IReadOnlyList<ProviderKeyReference> KeyPool { get; init; } = [];
+    public IReadOnlyList<ProviderKey> KeyPool { get; init; } = [];
+
+    public double? Temperature { get; init; }
+
+    public int? MaxOutputTokens { get; init; }
+
+    public string ExtraProviderSettingsJson { get; init; } = "{}";
 
     public string SettingsJson { get; init; } = "{}";
 

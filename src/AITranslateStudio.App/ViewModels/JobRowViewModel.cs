@@ -8,7 +8,7 @@ public sealed class JobRowViewModel
     {
         Id = job.Id;
         DisplayId = job.Id.ToString("N")[..8];
-        Type = job.JobType.ToString();
+        Type = job.ChapterCount > 1 ? $"{job.JobType} ({job.ChapterCount} chapters)" : job.JobType.ToString();
         Status = job.Status.ToString();
         Progress = $"{job.CompletedSegments}/{job.TotalSegments}";
         Provider = job.ProviderProfile.Name;

@@ -170,6 +170,69 @@ public sealed class FileSystemChapterServiceTests
         }
     }
 
+    [Fact]
+    public async Task DeleteChapterAsync_Should_RemoveChapterBackupOriginalAndDeleteSegmentPlan()
+    {
+        var root = CreateProjectRoot();
+        var sourcePath = Path.Combine(root, "source", "chapters", "0001.txt");
+        var segmentPlanPath = Path.Combine(root, "work", "segments", "chapter-0001.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(segmentPlanPath)!);
+        await File.WriteAllTextAsync(sourcePath, "Chapter 1");
+        await File.WriteAllTextAsync(segmentPlanPath, "{}");
+
+        try
+        {
+            var service = new FileSystemChapterService();
+
+            var result = await service.DeleteChapterAsync(CreateWorkspace(root), sourcePath);
+            var catalog = await service.LoadCatalogAsync(CreateWorkspace(root));
+
+            File.Exists(sourcePath).Should().BeFalse();
+            File.Exists(result.BackupFilePath).Should().BeTrue();
+            result.DeletedSegmentPlanPath.Should().Be(segmentPlanPath);
+            File.Exists(segmentPlanPath).Should().BeFalse();
+            catalog.Chapters.Should().BeEmpty();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task AutoProcessChaptersAsync_Should_SplitMergedFilesAndNormalizeNumbering()
+    {
+        var root = CreateProjectRoot();
+        await File.WriteAllTextAsync(Path.Combine(root, "source", "chapters", "0001.txt"), "Chapter 1\nA\nChapter 2\nB");
+        await File.WriteAllTextAsync(Path.Combine(root, "source", "chapters", "0004.txt"), "Chapter 4\nD");
+        await File.WriteAllTextAsync(Path.Combine(root, "source", "chapters", "extra.txt"), "Extra\nE");
+
+        try
+        {
+            var service = new FileSystemChapterService();
+
+            var result = await service.AutoProcessChaptersAsync(CreateWorkspace(root));
+            var catalog = await service.LoadCatalogAsync(CreateWorkspace(root));
+
+            result.OriginalFileCount.Should().Be(3);
+            result.MergedFilesSplit.Should().Be(1);
+            result.CreatedChapterFiles.Should().Be(2);
+            result.FinalChapterCount.Should().Be(4);
+            result.BackupPaths.Should().ContainSingle(path => File.Exists(path));
+            File.Exists(Path.Combine(root, "source", "chapters", "0001.txt")).Should().BeTrue();
+            File.Exists(Path.Combine(root, "source", "chapters", "0002.txt")).Should().BeTrue();
+            File.Exists(Path.Combine(root, "source", "chapters", "0003.txt")).Should().BeTrue();
+            File.Exists(Path.Combine(root, "source", "chapters", "0004.txt")).Should().BeTrue();
+            File.Exists(Path.Combine(root, "source", "chapters", "extra.txt")).Should().BeFalse();
+            catalog.Warnings.Should().NotContain(warning => warning.Type == ChapterWarningType.MergedChapterCandidate);
+            catalog.Warnings.Should().NotContain(warning => warning.Type == ChapterWarningType.MissingChapterNumber);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static ProjectWorkspace CreateWorkspace(string root)
     {
         return new ProjectWorkspace(root, new ProjectMetadata { Title = "Chapter Test" });

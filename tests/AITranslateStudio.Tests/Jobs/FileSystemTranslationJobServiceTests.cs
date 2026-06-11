@@ -4,11 +4,11 @@ using AITranslateStudio.Application.Providers;
 using AITranslateStudio.Application.Segments;
 using AITranslateStudio.Application.Translation;
 using AITranslateStudio.Core.Jobs;
+using AITranslateStudio.Core.Prompts;
 using AITranslateStudio.Core.Projects;
 using AITranslateStudio.Core.Providers;
 using AITranslateStudio.Infrastructure.Jobs;
 using AITranslateStudio.Infrastructure.Segments;
-using AITranslateStudio.Providers.Mock;
 using FluentAssertions;
 
 namespace AITranslateStudio.Tests.Jobs;
@@ -26,13 +26,48 @@ public sealed class FileSystemTranslationJobServiceTests
             var chapterPath = await CreateSegmentPlanAsync(workspace);
             var service = CreateService();
 
-            var job = await service.CreateTranslateJobAsync(workspace, chapterPath, CreateProviderProfile());
+            var job = await service.CreateTranslateJobAsync(workspace, chapterPath, CreateProviderProfile(), CreatePromptProfile());
             var loadedJob = await service.LoadJobAsync(workspace, job.Id);
 
             job.Status.Should().Be(TranslationJobStatus.Pending);
             job.Items.Should().NotBeEmpty();
             loadedJob.Should().NotBeNull();
             File.Exists(Path.Combine(root, "work", "jobs", $"{job.Id:N}.json")).Should().BeTrue();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CreateTranslateJobAsync_Should_CreateSingleJobForMultipleChapters()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var firstChapterPath = await CreateSegmentPlanAsync(workspace, "0001.txt");
+            var secondChapterPath = await CreateSegmentPlanAsync(workspace, "0002.txt");
+            var service = CreateService();
+
+            var job = await service.CreateTranslateJobAsync(workspace, [firstChapterPath, secondChapterPath], CreateProviderProfile(), CreatePromptProfile());
+            var loadedJob = await service.LoadJobAsync(workspace, job.Id);
+            var completedJob = await service.RunJobAsync(workspace, job.Id);
+
+            job.ChapterCount.Should().Be(2);
+            loadedJob.Should().NotBeNull();
+            loadedJob!.ChapterSourceFilePaths.Should().BeEquivalentTo([firstChapterPath, secondChapterPath]);
+            job.ChapterSourceFilePaths.Should().BeEquivalentTo([firstChapterPath, secondChapterPath]);
+            job.Items.Should().Contain(item => item.ChapterSourceFilePath == firstChapterPath);
+            job.Items.Should().Contain(item => item.ChapterSourceFilePath == secondChapterPath);
+            completedJob.Status.Should().Be(TranslationJobStatus.Completed);
+            completedJob.Items.Should().OnlyContain(item => !string.IsNullOrWhiteSpace(item.OutputPath) && File.Exists(item.OutputPath));
+            completedJob.Items.Where(item => item.ChapterSourceFilePath == firstChapterPath)
+                .Should().OnlyContain(item => item.OutputPath!.Contains("chapter-0001", StringComparison.OrdinalIgnoreCase));
+            completedJob.Items.Where(item => item.ChapterSourceFilePath == secondChapterPath)
+                .Should().OnlyContain(item => item.OutputPath!.Contains("chapter-0002", StringComparison.OrdinalIgnoreCase));
         }
         finally
         {
@@ -50,7 +85,7 @@ public sealed class FileSystemTranslationJobServiceTests
             var workspace = CreateWorkspace(root);
             var chapterPath = await CreateSegmentPlanAsync(workspace);
             var service = CreateService();
-            var job = await service.CreateTranslateJobAsync(workspace, chapterPath, CreateProviderProfile());
+            var job = await service.CreateTranslateJobAsync(workspace, chapterPath, CreateProviderProfile(), CreatePromptProfile());
 
             var completedJob = await service.RunJobAsync(workspace, job.Id);
 
@@ -76,7 +111,7 @@ public sealed class FileSystemTranslationJobServiceTests
             var chapterPath = await CreateSegmentPlanAsync(workspace);
             var pipeline = new FailOncePipeline();
             var service = CreateService(pipeline);
-            var job = await service.CreateTranslateJobAsync(workspace, chapterPath, CreateProviderProfile());
+            var job = await service.CreateTranslateJobAsync(workspace, chapterPath, CreateProviderProfile(), CreatePromptProfile());
             var failedJob = await service.RunJobAsync(workspace, job.Id);
 
             failedJob.Status.Should().Be(TranslationJobStatus.Failed);
@@ -102,7 +137,7 @@ public sealed class FileSystemTranslationJobServiceTests
             var workspace = CreateWorkspace(root);
             var chapterPath = await CreateSegmentPlanAsync(workspace);
             var service = CreateService();
-            var job = await service.CreateTranslateJobAsync(workspace, chapterPath, CreateProviderProfile());
+            var job = await service.CreateTranslateJobAsync(workspace, chapterPath, CreateProviderProfile(), CreatePromptProfile());
 
             var jobs = await service.LoadJobsAsync(workspace);
 
@@ -124,7 +159,7 @@ public sealed class FileSystemTranslationJobServiceTests
             var workspace = CreateWorkspace(root);
             var chapterPath = await CreateSegmentPlanAsync(workspace);
             var service = CreateService();
-            var job = await service.CreateTranslateJobAsync(workspace, chapterPath, CreateProviderProfile());
+            var job = await service.CreateTranslateJobAsync(workspace, chapterPath, CreateProviderProfile(), CreatePromptProfile());
 
             var cancelledJob = await service.CancelJobAsync(workspace, job.Id);
             var loadedJob = await service.LoadJobAsync(workspace, job.Id);
@@ -138,9 +173,37 @@ public sealed class FileSystemTranslationJobServiceTests
         }
     }
 
-    private static async Task<string> CreateSegmentPlanAsync(ProjectWorkspace workspace)
+    [Fact]
+    public async Task DeleteJobAsync_Should_RemoveJobMetadataAndGeneratedSegmentOutput()
     {
-        var chapterPath = Path.Combine(workspace.RootPath, "source", "chapters", "0001.txt");
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var chapterPath = await CreateSegmentPlanAsync(workspace);
+            var service = CreateService();
+            var job = await service.CreateTranslateJobAsync(workspace, chapterPath, CreateProviderProfile(), CreatePromptProfile());
+            var completedJob = await service.RunJobAsync(workspace, job.Id);
+            var outputRoot = Path.Combine(root, "translations", "raw", "segments", job.Id.ToString("N"));
+
+            completedJob.Items.Should().OnlyContain(item => File.Exists(item.OutputPath));
+            await service.DeleteJobAsync(workspace, job.Id);
+            var loadedJob = await service.LoadJobAsync(workspace, job.Id);
+
+            loadedJob.Should().BeNull();
+            File.Exists(Path.Combine(root, "work", "jobs", $"{job.Id:N}.json")).Should().BeFalse();
+            Directory.Exists(outputRoot).Should().BeFalse();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static async Task<string> CreateSegmentPlanAsync(ProjectWorkspace workspace, string fileName = "0001.txt")
+    {
+        var chapterPath = Path.Combine(workspace.RootPath, "source", "chapters", fileName);
         await File.WriteAllTextAsync(chapterPath, "First paragraph has enough text.\n\nSecond paragraph has enough text.");
         var segmentService = new FileSystemSegmentService();
         await segmentService.CreatePlanAsync(workspace, chapterPath, new SegmentSettings { TargetTokens = 6, MaximumTokens = 20 });
@@ -158,10 +221,19 @@ public sealed class FileSystemTranslationJobServiceTests
     {
         return new ProviderProfile
         {
-            Name = "Mock AI",
-            ProviderId = MockAiTranslationProvider.Id,
+            Name = "OpenAI Compatible",
+            ProviderId = "openai",
             Category = ProviderCategory.Ai,
-            ModelId = "mock-model"
+            ModelId = "test-model"
+        };
+    }
+
+    private static PromptProfile CreatePromptProfile()
+    {
+        return new PromptProfile
+        {
+            Name = "Test Prompt",
+            StylePrompt = "Use test style."
         };
     }
 
@@ -186,7 +258,7 @@ public sealed class FileSystemTranslationJobServiceTests
         {
             return Task.FromResult(new TranslationPipelineResult
             {
-                TranslatedText = "[mock] " + request.SourceText,
+                TranslatedText = "[translated] " + request.SourceText,
                 Attempts = 1
             });
         }

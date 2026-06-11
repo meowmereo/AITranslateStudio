@@ -33,7 +33,7 @@ public partial class ProjectPropertiesDialog : Window
     {
         if (string.IsNullOrWhiteSpace(TitleTextBox.Text))
         {
-            System.Windows.MessageBox.Show(this, "Project title is required.", "Project Properties", MessageBoxButton.OK, MessageBoxImage.Warning);
+            AppMessageDialog.Show(this, "Project Properties", "Project title is required.", AppMessageDialogKind.Warning);
             return;
         }
 

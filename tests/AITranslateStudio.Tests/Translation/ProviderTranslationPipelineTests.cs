@@ -31,19 +31,26 @@ public sealed class ProviderTranslationPipelineTests
             ]);
 
             var provider = new RetryThenValidProvider();
+            var profile = new ProviderProfile
+            {
+                ProviderId = RetryThenValidProvider.Id,
+                ModelId = "test-model",
+                KeyPool = [new ProviderKey { DisplayName = "Primary", Priority = 1, EncryptedSecretReference = "key" }]
+            };
             var pipeline = new ProviderTranslationPipeline(
                 dictionaryService,
                 new TranslationPromptBuilder(),
                 new TranslationOutputValidator(dictionaryService),
-                new ProviderRegistry([provider]),
+                new ProviderResolver(new ProviderRegistry([provider])),
                 new ProviderKeySelector(),
+                new InMemoryProviderProfileService(profile),
                 new InMemorySettingsService { Settings = new AppSettings { TranslationStylePrompt = "Use wuxia terminology." } });
 
             var result = await pipeline.TranslateSegmentAsync(new TranslationPipelineRequest
             {
                 Workspace = workspace,
                 SourceText = "萧炎望着云岚宗。",
-                ProviderProfile = new ProviderProfile { ProviderId = RetryThenValidProvider.Id, ModelId = "test-model" }
+                ProviderProfile = profile
             });
 
             result.TranslatedText.Should().Be("Tiêu Viêm nhìn Vân Lam Tông.");
@@ -54,6 +61,52 @@ public sealed class ProviderTranslationPipelineTests
             result.Prompt.DynamicGlossary.Should().Contain("云岚宗=Vân Lam Tông");
             provider.LastRequestPrompt.Should().Contain("# Core");
             provider.LastRequestSource.Should().Contain("[CHAR_0001]");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task TranslateSegmentAsync_Should_CooldownFailedKeyAndTryNextKey()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = new ProjectWorkspace(root, new ProjectMetadata { Title = "Pipeline Test" });
+            IDictionaryService dictionaryService = new FileSystemDictionaryService(Path.Combine(root, "global-dictionaries"));
+            var firstKey = new ProviderKey { DisplayName = "First", Priority = 1, EncryptedSecretReference = "first" };
+            var secondKey = new ProviderKey { DisplayName = "Second", Priority = 2, EncryptedSecretReference = "second" };
+            var profile = new ProviderProfile
+            {
+                ProviderId = RateLimitThenValidProvider.Id,
+                ModelId = "free-form-model",
+                KeyPool = [firstKey, secondKey]
+            };
+            var profileService = new InMemoryProviderProfileService(profile);
+            var provider = new RateLimitThenValidProvider(firstKey.Id);
+            var pipeline = new ProviderTranslationPipeline(
+                dictionaryService,
+                new TranslationPromptBuilder(),
+                new TranslationOutputValidator(dictionaryService),
+                new ProviderResolver(new ProviderRegistry([provider])),
+                new ProviderKeySelector(),
+                profileService,
+                new InMemorySettingsService());
+
+            var result = await pipeline.TranslateSegmentAsync(new TranslationPipelineRequest
+            {
+                Workspace = workspace,
+                SourceText = "Plain text.",
+                ProviderProfile = profile
+            });
+
+            result.TranslatedText.Should().Be("Plain text.");
+            profileService.Profile.KeyPool[0].CooldownUntilUtc.Should().NotBeNull();
+            profileService.Profile.KeyPool[0].LastError.Should().Contain("rate limited");
+            profileService.Profile.KeyPool[1].LastUsedAtUtc.Should().NotBeNull();
         }
         finally
         {
@@ -104,6 +157,78 @@ public sealed class ProviderTranslationPipelineTests
         }
     }
 
+    private sealed class RateLimitThenValidProvider : ITranslationProvider
+    {
+        public const string Id = "rate-limit.valid";
+        private readonly Guid _rateLimitedKeyId;
+
+        public RateLimitThenValidProvider(Guid rateLimitedKeyId)
+        {
+            _rateLimitedKeyId = rateLimitedKeyId;
+        }
+
+        public ProviderDescriptor Descriptor { get; } = new(Id, "Rate Limit Then Valid", ProviderCategory.Ai, ProviderCapability.Translation);
+
+        public Task<ProviderConnectionResult> TestConnectionAsync(TranslationProviderRequest request, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new ProviderConnectionResult(true, "ok"));
+        }
+
+        public Task<TranslationProviderResponse> TranslateAsync(TranslationProviderRequest request, CancellationToken cancellationToken = default)
+        {
+            if (request.KeyReference?.Id == _rateLimitedKeyId)
+            {
+                throw new ProviderRequestException(ProviderFailureKind.RateLimit, "rate limited");
+            }
+
+            return Task.FromResult(new TranslationProviderResponse { TranslatedText = request.SourceText });
+        }
+    }
+
+    private sealed class InMemoryProviderProfileService : IProviderProfileService
+    {
+        public InMemoryProviderProfileService(ProviderProfile profile)
+        {
+            Profile = profile;
+        }
+
+        public ProviderProfile Profile { get; private set; }
+
+        public Task<IReadOnlyList<ProviderProfile>> LoadProfilesAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ProviderProfile>>([Profile]);
+
+        public Task<ProviderProfile> SaveProfileAsync(ProviderProfile profile, CancellationToken cancellationToken = default)
+        {
+            Profile = profile;
+            return Task.FromResult(Profile);
+        }
+
+        public Task<ProviderProfile> AddProtectedKeyAsync(Guid profileId, string displayName, string secret, int priority, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task DeleteProfileAsync(Guid profileId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<ProviderProfile> SaveApiProfileAsync(string providerId, string name, string modelId, string baseUrl, double? temperature = null, int? maxOutputTokens = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<ProviderProfile> SaveOpenAiCompatibleProfileAsync(string name, string modelId, string baseUrl, double? temperature = null, int? maxOutputTokens = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<ProviderProfile> MarkKeyUsedAsync(Guid profileId, Guid keyId, DateTimeOffset usedAtUtc, CancellationToken cancellationToken = default)
+        {
+            Profile = Profile with
+            {
+                KeyPool = Profile.KeyPool.Select(key => key.Id == keyId ? key with { LastUsedAtUtc = usedAtUtc, LastError = string.Empty } : key).ToList()
+            };
+            return Task.FromResult(Profile);
+        }
+
+        public Task<ProviderProfile> MarkKeyFailedAsync(Guid profileId, Guid keyId, string error, DateTimeOffset cooldownUntilUtc, CancellationToken cancellationToken = default)
+        {
+            Profile = Profile with
+            {
+                KeyPool = Profile.KeyPool.Select(key => key.Id == keyId ? key with { LastError = error, CooldownUntilUtc = cooldownUntilUtc } : key).ToList()
+            };
+            return Task.FromResult(Profile);
+        }
+    }
+
     private sealed class InMemorySettingsService : IAppSettingsService
     {
         public AppSettings Settings { get; init; } = new();
@@ -114,6 +239,11 @@ public sealed class ProviderTranslationPipelineTests
         }
 
         public Task SaveAsync(AppSettings settings, CancellationToken cancellationToken = default)
+        {
+            return Task.CompletedTask;
+        }
+
+        public Task ResetAsync(CancellationToken cancellationToken = default)
         {
             return Task.CompletedTask;
         }

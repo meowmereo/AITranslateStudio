@@ -4,6 +4,7 @@ using AITranslateStudio.Application;
 using AITranslateStudio.Editor;
 using AITranslateStudio.Infrastructure;
 using AITranslateStudio.Providers;
+using AITranslateStudio.Application.Stabilization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Serilog;
@@ -27,6 +28,13 @@ public partial class App : System.Windows.Application
 
         await _host.StartAsync();
 
+        var crashRecovery = _host.Services.GetRequiredService<ICrashRecoveryService>();
+        var crashState = await crashRecovery.MarkApplicationStartAsync();
+        if (crashState.PreviousSessionCrashed)
+        {
+            Log.Warning("Previous session appears to have ended unexpectedly. StartedAtUtc={StartedAtUtc}", crashState.PreviousStartTimeUtc);
+        }
+
         Log.Information("Application start");
 
         var mainWindow = _host.Services.GetRequiredService<MainWindow>();
@@ -39,6 +47,12 @@ public partial class App : System.Windows.Application
 
         if (_host is not null)
         {
+            var crashRecovery = _host.Services.GetService<ICrashRecoveryService>();
+            if (crashRecovery is not null)
+            {
+                await crashRecovery.MarkCleanShutdownAsync();
+            }
+
             await _host.StopAsync(TimeSpan.FromSeconds(5));
             _host.Dispose();
         }

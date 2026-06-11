@@ -31,12 +31,20 @@ public sealed partial class FileSystemReviewService : IReviewService
 
         foreach (var job in jobs.Where(job => job.Status == TranslationJobStatus.Completed && job.Items.All(item => !string.IsNullOrWhiteSpace(item.OutputPath))))
         {
-            var chapterNumber = ParseChapterNumber(job.ChapterSourceFilePath);
-            var existing = await LoadReviewChapterAsync(workspace, chapterNumber, cancellationToken).ConfigureAwait(false);
-
-            if (existing is null)
+            foreach (var chapterPath in ResolveJobChapterPaths(job))
             {
-                await CreateDraftFromJobAsync(workspace, job, cancellationToken).ConfigureAwait(false);
+                var chapterNumber = ParseChapterNumber(chapterPath);
+                if (IsReviewChapterDeleted(workspace, chapterNumber))
+                {
+                    continue;
+                }
+
+                var existing = await LoadReviewChapterAsync(workspace, chapterNumber, cancellationToken).ConfigureAwait(false);
+
+                if (existing is null)
+                {
+                    await CreateDraftFromJobAsync(workspace, job, chapterPath, cancellationToken).ConfigureAwait(false);
+                }
             }
         }
 
@@ -95,7 +103,7 @@ public sealed partial class FileSystemReviewService : IReviewService
 
         if (File.Exists(chapter.DraftPath))
         {
-            await WriteVersionAsync(workspace, chapterNumber, chapter.DraftPath, versionType, cancellationToken).ConfigureAwait(false);
+            await WriteVersionAsync(workspace, chapterNumber, chapter.DraftPath, versionType, "Before manual edit", cancellationToken: cancellationToken).ConfigureAwait(false);
         }
 
         await File.WriteAllTextAsync(chapter.DraftPath, text, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
@@ -103,6 +111,66 @@ public sealed partial class FileSystemReviewService : IReviewService
         {
             Status = ReviewChapterStatus.Reviewing,
             WordCount = CountWords(text),
+            UpdatedAtUtc = DateTimeOffset.UtcNow
+        };
+        await SaveMetadataAsync(workspace, updated, cancellationToken).ConfigureAwait(false);
+        return updated;
+    }
+
+    public async Task<ReviewChapter> MarkReviewingAsync(ProjectWorkspace workspace, int chapterNumber, CancellationToken cancellationToken = default)
+    {
+        var chapter = await LoadReviewChapterAsync(workspace, chapterNumber, cancellationToken).ConfigureAwait(false)
+            ?? throw new FileNotFoundException("Review chapter was not found.", MetadataPath(workspace, chapterNumber));
+
+        if (chapter.IsApprovedLocked)
+        {
+            throw new InvalidOperationException("Approved chapter is locked. Reopen it before marking it as reviewing.");
+        }
+
+        var updated = chapter with
+        {
+            Status = ReviewChapterStatus.Reviewing,
+            UpdatedAtUtc = DateTimeOffset.UtcNow
+        };
+        await SaveMetadataAsync(workspace, updated, cancellationToken).ConfigureAwait(false);
+        return updated;
+    }
+
+    public async Task<ReviewChapter> RejectChapterAsync(ProjectWorkspace workspace, int chapterNumber, string reason, CancellationToken cancellationToken = default)
+    {
+        var chapter = await LoadReviewChapterAsync(workspace, chapterNumber, cancellationToken).ConfigureAwait(false)
+            ?? throw new FileNotFoundException("Review chapter was not found.", MetadataPath(workspace, chapterNumber));
+
+        if (chapter.IsApprovedLocked)
+        {
+            throw new InvalidOperationException("Approved chapter is locked. Reopen it before rejecting it.");
+        }
+
+        var updated = chapter with
+        {
+            Status = ReviewChapterStatus.Translated,
+            ReviewNote = string.IsNullOrWhiteSpace(reason) ? "Rejected for revision." : reason.Trim(),
+            UpdatedAtUtc = DateTimeOffset.UtcNow
+        };
+        await SaveMetadataAsync(workspace, updated, cancellationToken).ConfigureAwait(false);
+        return updated;
+    }
+
+    public async Task<ReviewChapter> ReopenChapterAsync(ProjectWorkspace workspace, int chapterNumber, CancellationToken cancellationToken = default)
+    {
+        var chapter = await LoadReviewChapterAsync(workspace, chapterNumber, cancellationToken).ConfigureAwait(false)
+            ?? throw new FileNotFoundException("Review chapter was not found.", MetadataPath(workspace, chapterNumber));
+
+        if (!string.IsNullOrWhiteSpace(chapter.FinalPath) && File.Exists(chapter.FinalPath))
+        {
+            await WriteVersionAsync(workspace, chapterNumber, chapter.FinalPath, ReviewVersionType.ApprovedVersion, "Approved text before reopen", cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+
+        var updated = chapter with
+        {
+            Status = ReviewChapterStatus.Reviewing,
+            IsApprovedLocked = false,
+            ReviewNote = "Reopened for editing.",
             UpdatedAtUtc = DateTimeOffset.UtcNow
         };
         await SaveMetadataAsync(workspace, updated, cancellationToken).ConfigureAwait(false);
@@ -117,7 +185,7 @@ public sealed partial class FileSystemReviewService : IReviewService
         var finalPath = FinalPath(workspace, chapterNumber);
         Directory.CreateDirectory(Path.GetDirectoryName(finalPath)!);
         await File.WriteAllTextAsync(finalPath, text, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
-        await WriteVersionAsync(workspace, chapterNumber, finalPath, ReviewVersionType.Final, cancellationToken).ConfigureAwait(false);
+        await WriteVersionAsync(workspace, chapterNumber, finalPath, ReviewVersionType.Final, "Approved final text", cancellationToken: cancellationToken).ConfigureAwait(false);
 
         var updated = chapter with
         {
@@ -155,14 +223,267 @@ public sealed partial class FileSystemReviewService : IReviewService
         return versions;
     }
 
-    private async Task<ReviewChapter> CreateDraftFromJobAsync(ProjectWorkspace workspace, TranslationJob job, CancellationToken cancellationToken)
+    public async Task<ReviewVersion> CreateVersionAsync(ProjectWorkspace workspace, int chapterNumber, ReviewVersionType versionType, string notes = "", string author = "AI Translate Studio", CancellationToken cancellationToken = default)
     {
-        var chapterNumber = ParseChapterNumber(job.ChapterSourceFilePath);
+        var chapter = await LoadReviewChapterAsync(workspace, chapterNumber, cancellationToken).ConfigureAwait(false)
+            ?? throw new FileNotFoundException("Review chapter was not found.", MetadataPath(workspace, chapterNumber));
+
+        if (!File.Exists(chapter.DraftPath))
+        {
+            throw new FileNotFoundException("Review draft text was not found.", chapter.DraftPath);
+        }
+
+        return await WriteVersionAsync(workspace, chapterNumber, chapter.DraftPath, versionType, notes, author, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<ReviewChapter> RestoreVersionAsync(ProjectWorkspace workspace, int chapterNumber, Guid versionId, CancellationToken cancellationToken = default)
+    {
+        var chapter = await LoadReviewChapterAsync(workspace, chapterNumber, cancellationToken).ConfigureAwait(false)
+            ?? throw new FileNotFoundException("Review chapter was not found.", MetadataPath(workspace, chapterNumber));
+
+        if (chapter.IsApprovedLocked)
+        {
+            throw new InvalidOperationException("Approved chapter is locked. Reopen it before restoring a version.");
+        }
+
+        var version = (await LoadVersionsAsync(workspace, chapterNumber, cancellationToken).ConfigureAwait(false))
+            .FirstOrDefault(version => version.Id == versionId)
+            ?? throw new FileNotFoundException("Review version was not found.", versionId.ToString("N"));
+
+        if (!File.Exists(version.FilePath))
+        {
+            throw new FileNotFoundException("Review version text was not found.", version.FilePath);
+        }
+
+        if (File.Exists(chapter.DraftPath))
+        {
+            await WriteVersionAsync(workspace, chapterNumber, chapter.DraftPath, ReviewVersionType.ManualEdit, $"Before restoring {version.VersionType}", cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+
+        var text = await File.ReadAllTextAsync(version.FilePath, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+        await File.WriteAllTextAsync(chapter.DraftPath, text, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
+
+        var updated = chapter with
+        {
+            Status = ReviewChapterStatus.Reviewing,
+            WordCount = CountWords(text),
+            ReviewNote = $"Restored version {version.VersionType}.",
+            UpdatedAtUtc = DateTimeOffset.UtcNow
+        };
+        await SaveMetadataAsync(workspace, updated, cancellationToken).ConfigureAwait(false);
+        return updated;
+    }
+
+    public async Task DeleteReviewChapterAsync(ProjectWorkspace workspace, int chapterNumber, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        await MarkReviewChapterDeletedAsync(workspace, chapterNumber, cancellationToken).ConfigureAwait(false);
+        DeleteFileIfExists(MetadataPath(workspace, chapterNumber));
+        DeleteFileIfExists(DraftPath(workspace, chapterNumber));
+        DeleteFileIfExists(FinalPath(workspace, chapterNumber));
+        DeleteDirectoryIfExists(VersionRoot(workspace, chapterNumber));
+        DeleteDirectoryIfExists(PatchRoot(workspace, chapterNumber));
+    }
+
+    public async Task ClearReviewQueueAsync(ProjectWorkspace workspace, CancellationToken cancellationToken = default)
+    {
+        var chapterNumbers = new HashSet<int>();
+
+        if (Directory.Exists(MetadataRoot(workspace)))
+        {
+            foreach (var metadataPath in Directory.EnumerateFiles(MetadataRoot(workspace), "chapter-*.json"))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                chapterNumbers.Add(ParseChapterNumber(metadataPath));
+            }
+        }
+
+        var jobs = await _jobService.LoadJobsAsync(workspace, cancellationToken).ConfigureAwait(false);
+        foreach (var chapterPath in jobs
+            .Where(job => job.Status == TranslationJobStatus.Completed)
+            .SelectMany(ResolveJobChapterPaths))
+        {
+            chapterNumbers.Add(ParseChapterNumber(chapterPath));
+        }
+
+        foreach (var chapterNumber in chapterNumbers.Where(number => number >= 0))
+        {
+            await MarkReviewChapterDeletedAsync(workspace, chapterNumber, cancellationToken).ConfigureAwait(false);
+        }
+
+        DeleteDirectoryIfExists(MetadataRoot(workspace));
+        DeleteDirectoryIfExists(Path.Combine(workspace.RootPath, "reviews", "versions"));
+        DeleteDirectoryIfExists(PatchesRoot(workspace));
+        DeleteDirectoryIfExists(Path.Combine(workspace.RootPath, "translations", "polished"));
+        DeleteDirectoryIfExists(Path.Combine(workspace.RootPath, "translations", "final"));
+    }
+
+    public async Task<ReviewPatch> CreatePatchAsync(ProjectWorkspace workspace, ReviewPatch patch, CancellationToken cancellationToken = default)
+    {
+        ValidatePatch(patch);
+
+        if (await LoadReviewChapterAsync(workspace, patch.ChapterNumber, cancellationToken).ConfigureAwait(false) is null)
+        {
+            throw new FileNotFoundException("Review chapter was not found.", MetadataPath(workspace, patch.ChapterNumber));
+        }
+
+        var savedPatch = patch with
+        {
+            Status = ReviewPatchStatus.Pending,
+            UpdatedAtUtc = DateTimeOffset.UtcNow
+        };
+        await SavePatchAsync(workspace, savedPatch, cancellationToken).ConfigureAwait(false);
+        await AppendPatchHistoryAsync(workspace, savedPatch, "created", cancellationToken).ConfigureAwait(false);
+        return savedPatch;
+    }
+
+    public async Task<ReviewPatch> UpdatePatchAsync(ProjectWorkspace workspace, ReviewPatch patch, CancellationToken cancellationToken = default)
+    {
+        ValidatePatch(patch);
+        var existing = await RequirePatchAsync(workspace, patch.Id, cancellationToken).ConfigureAwait(false);
+
+        if (existing.Status is ReviewPatchStatus.Applied or ReviewPatchStatus.Rejected)
+        {
+            throw new InvalidOperationException("Only pending or accepted patches can be edited.");
+        }
+
+        var updated = patch with
+        {
+            Status = existing.Status,
+            CreatedAtUtc = existing.CreatedAtUtc,
+            UpdatedAtUtc = DateTimeOffset.UtcNow
+        };
+        await SavePatchAsync(workspace, updated, cancellationToken).ConfigureAwait(false);
+        await AppendPatchHistoryAsync(workspace, updated, "edited", cancellationToken).ConfigureAwait(false);
+        return updated;
+    }
+
+    public async Task<IReadOnlyList<ReviewPatch>> LoadPatchesAsync(ProjectWorkspace workspace, int chapterNumber, CancellationToken cancellationToken = default)
+    {
+        var patchRoot = PatchRoot(workspace, chapterNumber);
+        if (!Directory.Exists(patchRoot))
+        {
+            return [];
+        }
+
+        var patches = new List<ReviewPatch>();
+        foreach (var patchPath in Directory.EnumerateFiles(patchRoot, "*.json").OrderByDescending(File.GetLastWriteTimeUtc))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var json = await File.ReadAllTextAsync(patchPath, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+            var patch = JsonConvert.DeserializeObject<ReviewPatch>(json, JsonSettings);
+
+            if (patch is not null)
+            {
+                patches.Add(patch);
+            }
+        }
+
+        return patches;
+    }
+
+    public async Task<ReviewPatchPreview> PreviewPatchAsync(ProjectWorkspace workspace, Guid patchId, CancellationToken cancellationToken = default)
+    {
+        var patch = await RequirePatchAsync(workspace, patchId, cancellationToken).ConfigureAwait(false);
+        var text = await LoadDraftTextAsync(workspace, patch.ChapterNumber, cancellationToken).ConfigureAwait(false);
+        var warnings = new List<string>();
+
+        if (patch.Status is ReviewPatchStatus.Applied or ReviewPatchStatus.Rejected)
+        {
+            warnings.Add($"Patch is {patch.Status}.");
+        }
+
+        var matchCount = CountOccurrences(text, patch.Find);
+        if (matchCount == 0)
+        {
+            warnings.Add("Find text does not exist in the target chapter.");
+        }
+        else if (matchCount > 1)
+        {
+            warnings.Add("Find text appears more than once; exact MVP patch apply requires a single match.");
+        }
+
+        var after = matchCount == 1 ? text.Replace(patch.Find, patch.Replace, StringComparison.Ordinal) : text;
+
+        return new ReviewPatchPreview
+        {
+            PatchId = patch.Id,
+            CanApply = warnings.Count == 0,
+            Before = text,
+            After = after,
+            DiffText = BuildDiffText(patch),
+            Warnings = warnings
+        };
+    }
+
+    public async Task<ReviewPatch> AcceptPatchAsync(ProjectWorkspace workspace, Guid patchId, CancellationToken cancellationToken = default)
+    {
+        var patch = await RequirePatchAsync(workspace, patchId, cancellationToken).ConfigureAwait(false);
+        var chapter = await LoadReviewChapterAsync(workspace, patch.ChapterNumber, cancellationToken).ConfigureAwait(false)
+            ?? throw new FileNotFoundException("Review chapter was not found.", MetadataPath(workspace, patch.ChapterNumber));
+
+        if (chapter.IsApprovedLocked)
+        {
+            throw new InvalidOperationException("Approved chapter is locked and cannot be patched.");
+        }
+
+        var preview = await PreviewPatchAsync(workspace, patchId, cancellationToken).ConfigureAwait(false);
+        if (!preview.CanApply)
+        {
+            throw new InvalidOperationException($"Patch cannot be applied: {string.Join(" ", preview.Warnings)}");
+        }
+
+        await SaveDraftTextAsync(workspace, patch.ChapterNumber, preview.After, ReviewVersionType.PatchApplied, cancellationToken).ConfigureAwait(false);
+        var applied = patch with
+        {
+            Status = ReviewPatchStatus.Applied,
+            UpdatedAtUtc = DateTimeOffset.UtcNow
+        };
+        await SavePatchAsync(workspace, applied, cancellationToken).ConfigureAwait(false);
+        await AppendPatchHistoryAsync(workspace, applied, "applied", cancellationToken).ConfigureAwait(false);
+        return applied;
+    }
+
+    public async Task<ReviewPatch> RejectPatchAsync(ProjectWorkspace workspace, Guid patchId, string reason, CancellationToken cancellationToken = default)
+    {
+        var patch = await RequirePatchAsync(workspace, patchId, cancellationToken).ConfigureAwait(false);
+
+        if (patch.Status == ReviewPatchStatus.Applied)
+        {
+            throw new InvalidOperationException("Applied patches cannot be rejected.");
+        }
+
+        var rejected = patch with
+        {
+            Status = ReviewPatchStatus.Rejected,
+            Reason = string.IsNullOrWhiteSpace(reason) ? patch.Reason : $"{patch.Reason} | Rejected: {reason.Trim()}",
+            UpdatedAtUtc = DateTimeOffset.UtcNow
+        };
+        await SavePatchAsync(workspace, rejected, cancellationToken).ConfigureAwait(false);
+        await AppendPatchHistoryAsync(workspace, rejected, "rejected", cancellationToken).ConfigureAwait(false);
+        return rejected;
+    }
+
+    public async Task DeletePatchAsync(ProjectWorkspace workspace, Guid patchId, CancellationToken cancellationToken = default)
+    {
+        var patchPath = await RequirePatchPathAsync(workspace, patchId, cancellationToken).ConfigureAwait(false);
+        var patch = await ReadPatchAsync(patchPath, cancellationToken).ConfigureAwait(false)
+            ?? throw new FileNotFoundException("Review patch was not found.", patchId.ToString("N"));
+
+        File.Delete(patchPath);
+        await AppendPatchHistoryAsync(workspace, patch, "deleted", cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<ReviewChapter> CreateDraftFromJobAsync(ProjectWorkspace workspace, TranslationJob job, string chapterSourceFilePath, CancellationToken cancellationToken)
+    {
+        var chapterNumber = ParseChapterNumber(chapterSourceFilePath);
         var draftPath = DraftPath(workspace, chapterNumber);
         Directory.CreateDirectory(Path.GetDirectoryName(draftPath)!);
 
         var segmentTexts = new List<string>();
-        foreach (var item in job.Items.OrderBy(item => item.SegmentIndex))
+        foreach (var item in job.Items
+            .Where(item => string.Equals(ResolveItemChapterPath(job, item), chapterSourceFilePath, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(item => item.SegmentIndex))
         {
             var outputPath = item.OutputPath ?? throw new InvalidOperationException($"Segment {item.SegmentIndex:0000} has no output path.");
             segmentTexts.Add(await File.ReadAllTextAsync(outputPath, Encoding.UTF8, cancellationToken).ConfigureAwait(false));
@@ -170,13 +491,13 @@ public sealed partial class FileSystemReviewService : IReviewService
 
         var text = string.Join(Environment.NewLine + Environment.NewLine, segmentTexts.Select(text => text.Trim()).Where(text => text.Length > 0));
         await File.WriteAllTextAsync(draftPath, text, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
-        await WriteVersionFromTextAsync(workspace, chapterNumber, text, ReviewVersionType.RawTranslation, cancellationToken).ConfigureAwait(false);
+        await WriteVersionFromTextAsync(workspace, chapterNumber, text, ReviewVersionType.RawTranslation, "Initial translated draft", cancellationToken: cancellationToken).ConfigureAwait(false);
 
         var chapter = new ReviewChapter
         {
             ChapterNumber = chapterNumber,
-            Title = Path.GetFileNameWithoutExtension(job.ChapterSourceFilePath),
-            SourceFilePath = job.ChapterSourceFilePath,
+            Title = Path.GetFileNameWithoutExtension(chapterSourceFilePath),
+            SourceFilePath = chapterSourceFilePath,
             DraftPath = draftPath,
             Status = ReviewChapterStatus.Translated,
             WordCount = CountWords(text)
@@ -185,18 +506,20 @@ public sealed partial class FileSystemReviewService : IReviewService
         return chapter;
     }
 
-    private static async Task WriteVersionAsync(ProjectWorkspace workspace, int chapterNumber, string sourcePath, ReviewVersionType versionType, CancellationToken cancellationToken)
+    private static async Task<ReviewVersion> WriteVersionAsync(ProjectWorkspace workspace, int chapterNumber, string sourcePath, ReviewVersionType versionType, string notes = "", string author = "AI Translate Studio", CancellationToken cancellationToken = default)
     {
         var text = await File.ReadAllTextAsync(sourcePath, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
-        await WriteVersionFromTextAsync(workspace, chapterNumber, text, versionType, cancellationToken).ConfigureAwait(false);
+        return await WriteVersionFromTextAsync(workspace, chapterNumber, text, versionType, notes, author, cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task WriteVersionFromTextAsync(ProjectWorkspace workspace, int chapterNumber, string text, ReviewVersionType versionType, CancellationToken cancellationToken)
+    private static async Task<ReviewVersion> WriteVersionFromTextAsync(ProjectWorkspace workspace, int chapterNumber, string text, ReviewVersionType versionType, string notes = "", string author = "AI Translate Studio", CancellationToken cancellationToken = default)
     {
         var version = new ReviewVersion
         {
             ChapterNumber = chapterNumber,
-            VersionType = versionType
+            VersionType = versionType,
+            Author = string.IsNullOrWhiteSpace(author) ? "AI Translate Studio" : author.Trim(),
+            Notes = notes.Trim()
         };
         var versionRoot = VersionRoot(workspace, chapterNumber);
         Directory.CreateDirectory(versionRoot);
@@ -205,6 +528,7 @@ public sealed partial class FileSystemReviewService : IReviewService
         var metadataPath = Path.Combine(versionRoot, baseName + ".json");
         await File.WriteAllTextAsync(textPath, text, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
         await File.WriteAllTextAsync(metadataPath, JsonConvert.SerializeObject(version with { FilePath = textPath }, JsonSettings), new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
+        return version with { FilePath = textPath };
     }
 
     private static async Task SaveMetadataAsync(ProjectWorkspace workspace, ReviewChapter chapter, CancellationToken cancellationToken)
@@ -212,6 +536,125 @@ public sealed partial class FileSystemReviewService : IReviewService
         var metadataPath = MetadataPath(workspace, chapter.ChapterNumber);
         Directory.CreateDirectory(Path.GetDirectoryName(metadataPath)!);
         await File.WriteAllTextAsync(metadataPath, JsonConvert.SerializeObject(chapter, JsonSettings), new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task MarkReviewChapterDeletedAsync(ProjectWorkspace workspace, int chapterNumber, CancellationToken cancellationToken)
+    {
+        var markerPath = DeletedMarkerPath(workspace, chapterNumber);
+        Directory.CreateDirectory(Path.GetDirectoryName(markerPath)!);
+        await File.WriteAllTextAsync(markerPath, DateTimeOffset.UtcNow.ToString("O"), Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static bool IsReviewChapterDeleted(ProjectWorkspace workspace, int chapterNumber)
+    {
+        return File.Exists(DeletedMarkerPath(workspace, chapterNumber));
+    }
+
+    private static void DeleteFileIfExists(string path)
+    {
+        if (File.Exists(path))
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static void DeleteDirectoryIfExists(string path)
+    {
+        if (Directory.Exists(path))
+        {
+            Directory.Delete(path, recursive: true);
+        }
+    }
+
+    private async Task<ReviewPatch> RequirePatchAsync(ProjectWorkspace workspace, Guid patchId, CancellationToken cancellationToken)
+    {
+        var patchPath = await RequirePatchPathAsync(workspace, patchId, cancellationToken).ConfigureAwait(false);
+        return await ReadPatchAsync(patchPath, cancellationToken).ConfigureAwait(false)
+            ?? throw new FileNotFoundException("Review patch was not found.", patchId.ToString("N"));
+    }
+
+    private static async Task<string> RequirePatchPathAsync(ProjectWorkspace workspace, Guid patchId, CancellationToken cancellationToken)
+    {
+        if (!Directory.Exists(PatchesRoot(workspace)))
+        {
+            throw new FileNotFoundException("Review patch was not found.", patchId.ToString("N"));
+        }
+
+        foreach (var patchPath in Directory.EnumerateFiles(PatchesRoot(workspace), "*.json", SearchOption.AllDirectories))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var patch = await ReadPatchAsync(patchPath, cancellationToken).ConfigureAwait(false);
+
+            if (patch?.Id == patchId)
+            {
+                return patchPath;
+            }
+        }
+
+        throw new FileNotFoundException("Review patch was not found.", patchId.ToString("N"));
+    }
+
+    private static async Task<ReviewPatch?> ReadPatchAsync(string patchPath, CancellationToken cancellationToken)
+    {
+        var json = await File.ReadAllTextAsync(patchPath, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+        return JsonConvert.DeserializeObject<ReviewPatch>(json, JsonSettings);
+    }
+
+    private static async Task SavePatchAsync(ProjectWorkspace workspace, ReviewPatch patch, CancellationToken cancellationToken)
+    {
+        var patchPath = PatchPath(workspace, patch);
+        Directory.CreateDirectory(Path.GetDirectoryName(patchPath)!);
+        await File.WriteAllTextAsync(patchPath, JsonConvert.SerializeObject(patch, JsonSettings), new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task AppendPatchHistoryAsync(ProjectWorkspace workspace, ReviewPatch patch, string action, CancellationToken cancellationToken)
+    {
+        var historyPath = Path.Combine(PatchesRoot(workspace), "history.log");
+        Directory.CreateDirectory(Path.GetDirectoryName(historyPath)!);
+        var line = $"{DateTimeOffset.UtcNow:O}\t{patch.ChapterNumber:0000}\t{patch.Id:N}\t{action}\t{patch.Status}{Environment.NewLine}";
+        await File.AppendAllTextAsync(historyPath, line, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static void ValidatePatch(ReviewPatch patch)
+    {
+        if (patch.ChapterNumber < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(patch), "Patch chapter number must be non-negative.");
+        }
+
+        if (string.IsNullOrWhiteSpace(patch.Find))
+        {
+            throw new ArgumentException("Patch find text is required.", nameof(patch));
+        }
+    }
+
+    private static string BuildDiffText(ReviewPatch patch)
+    {
+        return string.Join(Environment.NewLine,
+        [
+            $"Reason: {patch.Reason}",
+            $"- {patch.Find}",
+            $"+ {patch.Replace}"
+        ]);
+    }
+
+    private static int CountOccurrences(string text, string value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return 0;
+        }
+
+        var count = 0;
+        var index = 0;
+
+        while ((index = text.IndexOf(value, index, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            index += value.Length;
+        }
+
+        return count;
     }
 
     private static int ParseChapterNumber(string chapterSourceFilePath)
@@ -226,6 +669,23 @@ public sealed partial class FileSystemReviewService : IReviewService
         return WordRegex().Matches(text).Count;
     }
 
+    private static IReadOnlyList<string> ResolveJobChapterPaths(TranslationJob job)
+    {
+        if (job.ChapterSourceFilePaths.Count > 0)
+        {
+            return job.ChapterSourceFilePaths;
+        }
+
+        return string.IsNullOrWhiteSpace(job.ChapterSourceFilePath) ? [] : [job.ChapterSourceFilePath];
+    }
+
+    private static string ResolveItemChapterPath(TranslationJob job, TranslationJobItem item)
+    {
+        return string.IsNullOrWhiteSpace(item.ChapterSourceFilePath)
+            ? job.ChapterSourceFilePath
+            : item.ChapterSourceFilePath;
+    }
+
     private static string MetadataRoot(ProjectWorkspace workspace) => Path.Combine(workspace.RootPath, "reviews", "queue");
 
     private static string MetadataPath(ProjectWorkspace workspace, int chapterNumber) => Path.Combine(MetadataRoot(workspace), $"chapter-{chapterNumber:0000}.json");
@@ -235,6 +695,14 @@ public sealed partial class FileSystemReviewService : IReviewService
     private static string FinalPath(ProjectWorkspace workspace, int chapterNumber) => Path.Combine(workspace.RootPath, "translations", "final", $"chapter-{chapterNumber:0000}.txt");
 
     private static string VersionRoot(ProjectWorkspace workspace, int chapterNumber) => Path.Combine(workspace.RootPath, "reviews", "versions", $"chapter-{chapterNumber:0000}");
+
+    private static string PatchesRoot(ProjectWorkspace workspace) => Path.Combine(workspace.RootPath, "reviews", "patches");
+
+    private static string PatchRoot(ProjectWorkspace workspace, int chapterNumber) => Path.Combine(PatchesRoot(workspace), $"chapter-{chapterNumber:0000}");
+
+    private static string PatchPath(ProjectWorkspace workspace, ReviewPatch patch) => Path.Combine(PatchRoot(workspace, patch.ChapterNumber), $"{patch.Id:N}.json");
+
+    private static string DeletedMarkerPath(ProjectWorkspace workspace, int chapterNumber) => Path.Combine(workspace.RootPath, "reviews", "deleted", $"chapter-{chapterNumber:0000}.marker");
 
     [GeneratedRegex(@"\d+")]
     private static partial Regex ChapterNumberRegex();

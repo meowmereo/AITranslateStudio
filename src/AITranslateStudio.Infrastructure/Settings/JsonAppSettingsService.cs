@@ -35,4 +35,9 @@ internal sealed class JsonAppSettingsService : IAppSettingsService
         var json = JsonConvert.SerializeObject(settings, SerializerSettings);
         await File.WriteAllTextAsync(_settingsPath, json, cancellationToken).ConfigureAwait(false);
     }
+
+    public async Task ResetAsync(CancellationToken cancellationToken = default)
+    {
+        await SaveAsync(new AppSettings(), cancellationToken).ConfigureAwait(false);
+    }
 }
