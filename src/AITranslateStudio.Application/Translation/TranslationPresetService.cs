@@ -35,4 +35,14 @@ public sealed class TranslationPresetService : ITranslationPresetService
         await _settingsService.SaveAsync(settings with { TranslationPresets = presets }, cancellationToken).ConfigureAwait(false);
         return preset;
     }
+
+    public async Task DeletePresetAsync(Guid presetId, CancellationToken cancellationToken = default)
+    {
+        var settings = await _settingsService.LoadAsync(cancellationToken).ConfigureAwait(false);
+        var presets = settings.TranslationPresets
+            .Where(existing => existing.Id != presetId)
+            .ToList();
+
+        await _settingsService.SaveAsync(settings with { TranslationPresets = presets }, cancellationToken).ConfigureAwait(false);
+    }
 }

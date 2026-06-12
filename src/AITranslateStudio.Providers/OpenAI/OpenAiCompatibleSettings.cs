@@ -8,6 +8,8 @@ internal sealed record OpenAiCompatibleSettings
 
     public string ChatCompletionsPath { get; init; } = "/chat/completions";
 
+    public bool ApiKeyRequired { get; init; } = true;
+
     public double? Temperature { get; init; }
 
     public static OpenAiCompatibleSettings Parse(string settingsJson)

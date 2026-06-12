@@ -21,11 +21,13 @@
             </Grid.RowDefinitions>
 
             <StackPanel>
-                <TextBlock Text="Provider Profile"
+                <TextBlock x:Name="TitleTextBlock"
+                           Text="Provider Profile"
                            Foreground="{StaticResource ShellTextBrush}"
                            FontSize="20"
                            FontWeight="SemiBold" />
-                <TextBlock Text="Configure a real API provider profile. Add protected keys after saving."
+                <TextBlock x:Name="DescriptionTextBlock"
+                           Text="Configure a real API provider profile. Add protected keys after saving."
                            Margin="0,6,0,18"
                            Foreground="{StaticResource ShellMutedTextBrush}"
                            TextWrapping="Wrap" />
@@ -45,6 +47,8 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
                         <TextBlock Text="Provider" Style="{StaticResource DialogLabelStyle}" />
@@ -55,28 +59,52 @@
                                   SelectedValuePath="ProviderId"
                                   Margin="0,0,0,10" />
 
-                        <TextBlock Grid.Row="1" Text="Name" Style="{StaticResource DialogLabelStyle}" />
-                        <TextBox x:Name="NameTextBox"
-                                 Grid.Row="1"
-                                 Grid.Column="1"
-                                 Style="{StaticResource DialogTextBoxStyle}" />
+                        <TextBlock x:Name="PresetLabel"
+                                   Grid.Row="1"
+                                   Text="Preset"
+                                   Style="{StaticResource DialogLabelStyle}" />
+                        <ComboBox x:Name="ProfilePresetComboBox"
+                                  Grid.Row="1"
+                                  Grid.Column="1"
+                                  Style="{StaticResource DialogComboBoxStyle}"
+                                  DisplayMemberPath="DisplayName"
+                                  Margin="0,0,0,10" />
 
-                        <TextBlock Grid.Row="2" Text="Base URL" Style="{StaticResource DialogLabelStyle}" />
-                        <TextBox x:Name="BaseUrlTextBox"
+                        <TextBlock Grid.Row="2" Text="Name" Style="{StaticResource DialogLabelStyle}" />
+                        <TextBox x:Name="NameTextBox"
                                  Grid.Row="2"
                                  Grid.Column="1"
-                                 MinWidth="380"
                                  Style="{StaticResource DialogTextBoxStyle}" />
 
-                        <TextBlock Grid.Row="3" Text="Model ID" Style="{StaticResource DialogLabelStyle}" />
-                        <TextBox x:Name="ModelIdTextBox"
+                        <TextBlock Grid.Row="3" Text="Base URL" Style="{StaticResource DialogLabelStyle}" />
+                        <TextBox x:Name="BaseUrlTextBox"
                                  Grid.Row="3"
                                  Grid.Column="1"
                                  MinWidth="380"
                                  Style="{StaticResource DialogTextBoxStyle}" />
+
+                        <TextBlock x:Name="ModelIdLabel" Grid.Row="4" Text="Model ID" Style="{StaticResource DialogLabelStyle}" />
+                        <TextBox x:Name="ModelIdTextBox"
+                                 Grid.Row="4"
+                                 Grid.Column="1"
+                                 MinWidth="380"
+                                 Style="{StaticResource DialogTextBoxStyle}" />
+
+                        <TextBlock x:Name="ApiKeyRequiredLabel"
+                                   Grid.Row="5"
+                                   Text="API Key"
+                                   Style="{StaticResource DialogLabelStyle}" />
+                        <CheckBox x:Name="ApiKeyRequiredCheckBox"
+                                  Grid.Row="5"
+                                  Grid.Column="1"
+                                  Content="Require protected API key"
+                                  IsChecked="True"
+                                  Foreground="{StaticResource ShellTextBrush}"
+                                  Margin="0,4,0,10" />
                     </Grid>
 
-                    <Border Background="{StaticResource ShellElevatedSurfaceBrush}"
+                    <Border x:Name="AdvancedBorder"
+                            Background="{StaticResource ShellElevatedSurfaceBrush}"
                             BorderBrush="{StaticResource ShellBorderBrush}"
                             BorderThickness="1"
                             CornerRadius="6"

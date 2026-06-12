@@ -104,10 +104,25 @@ public sealed partial class FileSystemChapterService : IChapterService
 
     public async Task<SplitMergedChapterResult> SplitMergedChapterAsync(ProjectWorkspace workspace, string sourceFilePath, CancellationToken cancellationToken = default)
     {
+        return await SplitMergedChapterCoreAsync(workspace, sourceFilePath, headingPattern: null, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<SplitMergedChapterResult> SplitMergedChapterByPatternAsync(ProjectWorkspace workspace, string sourceFilePath, string headingPattern, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(headingPattern))
+        {
+            throw new ArgumentException("Chapter split pattern cannot be empty.", nameof(headingPattern));
+        }
+
+        return await SplitMergedChapterCoreAsync(workspace, sourceFilePath, headingPattern, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<SplitMergedChapterResult> SplitMergedChapterCoreAsync(ProjectWorkspace workspace, string sourceFilePath, string? headingPattern, CancellationToken cancellationToken)
+    {
         var chaptersRoot = GetChaptersRoot(workspace);
         var safeSourceFilePath = ResolveChapterPath(chaptersRoot, sourceFilePath);
         var text = await File.ReadAllTextAsync(safeSourceFilePath, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
-        var sections = SplitMergedSections(text);
+        var sections = SplitMergedSections(text, headingPattern);
 
         if (sections.Count <= 1)
         {
@@ -226,16 +241,17 @@ public sealed partial class FileSystemChapterService : IChapterService
         return detectedNumber is null ? "Untitled Chapter" : $"Chapter {detectedNumber.Value:0000}";
     }
 
-    private static IReadOnlyList<MergedChapterSection> SplitMergedSections(string text)
+    private static IReadOnlyList<MergedChapterSection> SplitMergedSections(string text, string? headingPattern = null)
     {
         var lines = NormalizeLines(text);
         var sections = new List<MergedChapterSection>();
         var currentLines = new List<string>();
         int? currentNumber = null;
+        var headingRegex = CreateHeadingRegex(headingPattern);
 
         foreach (var line in lines)
         {
-            var match = MergedChapterHeadingRegex().Match(line.Trim());
+            var match = headingRegex.Match(line.Trim());
 
             if (match.Success && currentLines.Count > 0)
             {
@@ -253,6 +269,16 @@ public sealed partial class FileSystemChapterService : IChapterService
 
         AddSection(sections, currentNumber, currentLines);
         return sections;
+    }
+
+    private static Regex CreateHeadingRegex(string? headingPattern)
+    {
+        if (string.IsNullOrWhiteSpace(headingPattern))
+        {
+            return MergedChapterHeadingRegex();
+        }
+
+        return new Regex(headingPattern, RegexOptions.IgnoreCase | RegexOptions.Compiled);
     }
 
     private static void AddSection(List<MergedChapterSection> sections, int? chapterNumber, IReadOnlyCollection<string> lines)

@@ -56,12 +56,16 @@ public sealed class ProviderTranslationPipeline : ITranslationPipeline
         var warnings = new List<string>();
         var failedKeyIds = new HashSet<Guid>();
         var activeProfile = request.ProviderProfile;
+        var keyRequired = ProviderProfileRuntimeOptions.IsApiKeyRequired(activeProfile);
 
         for (var attempt = 1; attempt <= MaxAttempts; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var key = _keySelector.SelectKey(activeProfile, failedKeyIds)
-                ?? throw new InvalidOperationException($"No enabled provider key is available for profile '{activeProfile.Name}'. Check disabled keys, cooldowns, or key priority.");
+            var key = _keySelector.SelectKey(activeProfile, failedKeyIds);
+            if (keyRequired && key is null)
+            {
+                throw new InvalidOperationException($"No enabled provider key is available for profile '{activeProfile.Name}'. Check disabled keys, cooldowns, or key priority.");
+            }
 
             TranslationProviderResponse response;
             try
@@ -83,9 +87,12 @@ public sealed class ProviderTranslationPipeline : ITranslationPipeline
                         ["targetLanguage"] = promptProfile.TargetLanguage
                     }
                 }, cancellationToken).ConfigureAwait(false);
-                activeProfile = await _providerProfileService.MarkKeyUsedAsync(activeProfile.Id, key.Id, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
+                if (key is not null)
+                {
+                    activeProfile = await _providerProfileService.MarkKeyUsedAsync(activeProfile.Id, key.Id, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
+                }
             }
-            catch (ProviderRequestException ex) when (ex.ShouldTryNextKey)
+            catch (ProviderRequestException ex) when (ex.ShouldTryNextKey && key is not null)
             {
                 failedKeyIds.Add(key.Id);
                 activeProfile = await _providerProfileService

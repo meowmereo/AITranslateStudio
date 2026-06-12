@@ -32,7 +32,11 @@ public sealed class FileSystemEpubExportServiceTests
             archive.Entries[0].FullName.Should().Be("mimetype");
             ReadEntry(archive, "mimetype").Should().Be("application/epub+zip");
             ReadEntry(archive, "META-INF/container.xml").Should().Contain("OEBPS/package.opf");
-            ReadEntry(archive, "OEBPS/package.opf").Should().Contain("<dc:title>Export Book</dc:title>");
+            var package = ReadEntry(archive, "OEBPS/package.opf");
+            package.Should().Contain("version=\"3.0\"");
+            package.Should().Contain("<dc:title>Export Book</dc:title>");
+            package.Should().Contain("properties=\"nav\"");
+            package.Should().Contain("property=\"dcterms:modified\"");
             ReadEntry(archive, "OEBPS/nav.xhtml").Should().Contain("chapter-0001.xhtml");
             ReadEntry(archive, "OEBPS/Text/chapter-0001.xhtml").Should().Contain("<h1>Chapter One</h1>");
             ReadEntry(archive, "OEBPS/Text/chapter-0001.xhtml").Should().Contain("<p>First paragraph.</p>");
@@ -61,7 +65,75 @@ public sealed class FileSystemEpubExportServiceTests
 
             using var archive = ZipFile.OpenRead(result.ExportedFiles[0]);
             archive.GetEntry("OEBPS/Images/cover.jpg").Should().NotBeNull();
-            ReadEntry(archive, "OEBPS/package.opf").Should().Contain("cover-image");
+            archive.GetEntry("OEBPS/Text/cover.xhtml").Should().NotBeNull();
+            var package = ReadEntry(archive, "OEBPS/package.opf");
+            package.Should().Contain("cover-image");
+            package.Should().Contain("cover-page");
+            ReadEntry(archive, "OEBPS/Text/cover.xhtml").Should().Contain("epub:type=\"cover\"");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ExportAsync_Should_UseFirstLineAsChapterTitleWhenRequested()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var chapter = await CreateChapterAsync(root, 1, "0001", "Chuong 1: Bat dau\n\nNoi dung chuong.", ReviewChapterStatus.Approved);
+            var service = new FileSystemEpubExportService(new FakeReviewService([chapter]));
+
+            var result = await service.ExportAsync(workspace, new EpubExportOptions
+            {
+                ChapterTitleMode = EpubChapterTitleMode.FirstLine,
+                RemoveFirstLineWhenUsedAsTitle = true
+            });
+
+            using var archive = ZipFile.OpenRead(result.ExportedFiles[0]);
+            ReadEntry(archive, "OEBPS/nav.xhtml").Should().Contain("Chuong 1: Bat dau");
+            var chapterXhtml = ReadEntry(archive, "OEBPS/Text/chapter-0001.xhtml");
+            chapterXhtml.Should().Contain("<h1>Chuong 1: Bat dau</h1>");
+            chapterXhtml.Should().Contain("<p>Noi dung chuong.</p>");
+            chapterXhtml.Should().NotContain("<p>Chuong 1: Bat dau</p>");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ExportAsync_Should_ApplyChapterTitlePatternAndMetadataOverrides()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var chapter = await CreateChapterAsync(root, 7, "Fallback", "Ten that\n\nText.", ReviewChapterStatus.Approved);
+            var service = new FileSystemEpubExportService(new FakeReviewService([chapter]));
+
+            var result = await service.ExportAsync(workspace, new EpubExportOptions
+            {
+                BookTitle = "Ten truyen",
+                Author = "Tac gia",
+                Language = "vi",
+                ChapterTitleMode = EpubChapterTitleMode.Pattern,
+                ChapterTitlePattern = "Chuong {number}: {title}"
+            });
+
+            using var archive = ZipFile.OpenRead(result.ExportedFiles[0]);
+            var package = ReadEntry(archive, "OEBPS/package.opf");
+            package.Should().Contain("<dc:title>Ten truyen</dc:title>");
+            package.Should().Contain("""<dc:creator id="creator">Tac gia</dc:creator>""");
+            package.Should().Contain("""property="role" scheme="marc:relators">aut</meta>""");
+            package.Should().Contain("<dc:language>vi</dc:language>");
+            ReadEntry(archive, "OEBPS/nav.xhtml").Should().Contain("Chuong 7: Ten that");
         }
         finally
         {
@@ -83,6 +155,34 @@ public sealed class FileSystemEpubExportServiceTests
             var export = async () => await service.ExportAsync(workspace, new EpubExportOptions());
 
             await export.Should().ThrowAsync<InvalidOperationException>();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ExportAsync_Should_ExportAllTranslatedChaptersWhenRequested()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var approved = await CreateChapterAsync(root, 1, "Approved", "Approved text.", ReviewChapterStatus.Approved);
+            var reviewing = await CreateChapterAsync(root, 2, "Reviewing", "Draft text.", ReviewChapterStatus.Reviewing);
+            var service = new FileSystemEpubExportService(new FakeReviewService([approved, reviewing]));
+
+            var result = await service.ExportAsync(workspace, new EpubExportOptions
+            {
+                Scope = TextExportScope.AllTranslated
+            });
+
+            result.ChapterCount.Should().Be(2);
+            using var archive = ZipFile.OpenRead(result.ExportedFiles[0]);
+            ReadEntry(archive, "OEBPS/Text/chapter-0001.xhtml").Should().Contain("Approved text.");
+            ReadEntry(archive, "OEBPS/Text/chapter-0002.xhtml").Should().Contain("Draft text.");
         }
         finally
         {

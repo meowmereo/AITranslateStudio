@@ -40,6 +40,19 @@ public sealed class ProviderProfileServiceTests
     }
 
     [Fact]
+    public async Task SaveApiProfileAsync_Should_SaveLocalOpenAiCompatibleProfileWithoutRequiredKey()
+    {
+        var settingsService = new InMemorySettingsService();
+        var service = new ProviderProfileService(settingsService, new FakeSecretProtector());
+
+        var profile = await service.SaveApiProfileAsync("openai", "Ollama Local", "local-model", "http://localhost:11434/v1", apiKeyRequired: false);
+
+        profile.ProviderId.Should().Be("openai");
+        profile.SettingsJson.Should().Contain("\"apiKeyRequired\":false");
+        profile.SettingsJson.Should().Contain("http://localhost:11434/v1");
+    }
+
+    [Fact]
     public async Task SaveApiProfileAsync_Should_CreateBaiduMachineTranslationProfile()
     {
         var settingsService = new InMemorySettingsService();
@@ -54,6 +67,24 @@ public sealed class ProviderProfileServiceTests
     }
 
     [Fact]
+    public async Task SaveApiProfileAsync_WithProfileId_Should_UpdateSelectedProfile()
+    {
+        var settingsService = new InMemorySettingsService();
+        var service = new ProviderProfileService(settingsService, new FakeSecretProtector());
+        var firstProfile = await service.SaveApiProfileAsync("openai", "Primary", "model-a", "https://example.test/v1");
+        _ = await service.SaveApiProfileAsync("openai", "Secondary", "model-b", "https://example.test/v1");
+
+        var updated = await service.SaveApiProfileAsync(firstProfile.Id, "gemini", "Primary Gemini", "gemini-model", "https://generativelanguage.googleapis.com/v1beta");
+
+        updated.Id.Should().Be(firstProfile.Id);
+        updated.ProviderId.Should().Be("gemini");
+        updated.Name.Should().Be("Primary Gemini");
+        settingsService.Settings.ProviderProfiles.Should().HaveCount(2);
+        settingsService.Settings.ProviderProfiles.Should().ContainSingle(profile => profile.Id == firstProfile.Id && profile.ProviderId == "gemini");
+        settingsService.Settings.ProviderProfiles.Should().ContainSingle(profile => profile.Name == "Secondary");
+    }
+
+    [Fact]
     public async Task AddProtectedKeyAsync_Should_StoreProtectedSecretReference()
     {
         var settingsService = new InMemorySettingsService();
@@ -65,6 +96,23 @@ public sealed class ProviderProfileServiceTests
         updatedProfile.KeyPool.Should().ContainSingle();
         updatedProfile.KeyPool[0].EncryptedSecretReference.Should().Be("protected:plain-secret");
         updatedProfile.KeyPool[0].EncryptedSecretReference.Should().NotBe("plain-secret");
+    }
+
+    [Fact]
+    public async Task DeleteKeyAsync_Should_RemoveOnlySelectedKey()
+    {
+        var settingsService = new InMemorySettingsService();
+        var service = new ProviderProfileService(settingsService, new FakeSecretProtector());
+        var profile = await service.SaveOpenAiCompatibleProfileAsync("OpenAI", "model-a", "https://example.test/v1");
+        var withFirstKey = await service.AddProtectedKeyAsync(profile.Id, "First", "first-secret", 1);
+        var withSecondKey = await service.AddProtectedKeyAsync(profile.Id, "Second", "second-secret", 2);
+        var firstKeyId = withFirstKey.KeyPool[0].Id;
+
+        var updated = await service.DeleteKeyAsync(profile.Id, firstKeyId);
+
+        updated.KeyPool.Should().ContainSingle();
+        updated.KeyPool[0].DisplayName.Should().Be("Second");
+        settingsService.Settings.ProviderProfiles.Single().KeyPool.Should().ContainSingle(key => key.Id == withSecondKey.KeyPool.Single(key => key.DisplayName == "Second").Id);
     }
 
     [Fact]

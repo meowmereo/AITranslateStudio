@@ -34,7 +34,7 @@ public sealed partial class FileSystemReviewService : IReviewService
             foreach (var chapterPath in ResolveJobChapterPaths(job))
             {
                 var chapterNumber = ParseChapterNumber(chapterPath);
-                if (IsReviewChapterDeleted(workspace, chapterNumber))
+                if (IsReviewChapterDeletedForJob(workspace, chapterNumber, job))
                 {
                     continue;
                 }
@@ -43,7 +43,12 @@ public sealed partial class FileSystemReviewService : IReviewService
 
                 if (existing is null)
                 {
+                    ClearReviewChapterDeletedMarker(workspace, chapterNumber);
                     await CreateDraftFromJobAsync(workspace, job, chapterPath, cancellationToken).ConfigureAwait(false);
+                }
+                else if (ShouldRefreshDraftFromJob(existing, job))
+                {
+                    await RefreshDraftFromJobAsync(workspace, existing, job, chapterPath, cancellationToken).ConfigureAwait(false);
                 }
             }
         }
@@ -479,17 +484,8 @@ public sealed partial class FileSystemReviewService : IReviewService
         var chapterNumber = ParseChapterNumber(chapterSourceFilePath);
         var draftPath = DraftPath(workspace, chapterNumber);
         Directory.CreateDirectory(Path.GetDirectoryName(draftPath)!);
+        var text = await BuildDraftTextFromJobAsync(job, chapterSourceFilePath, cancellationToken).ConfigureAwait(false);
 
-        var segmentTexts = new List<string>();
-        foreach (var item in job.Items
-            .Where(item => string.Equals(ResolveItemChapterPath(job, item), chapterSourceFilePath, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(item => item.SegmentIndex))
-        {
-            var outputPath = item.OutputPath ?? throw new InvalidOperationException($"Segment {item.SegmentIndex:0000} has no output path.");
-            segmentTexts.Add(await File.ReadAllTextAsync(outputPath, Encoding.UTF8, cancellationToken).ConfigureAwait(false));
-        }
-
-        var text = string.Join(Environment.NewLine + Environment.NewLine, segmentTexts.Select(text => text.Trim()).Where(text => text.Length > 0));
         await File.WriteAllTextAsync(draftPath, text, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
         await WriteVersionFromTextAsync(workspace, chapterNumber, text, ReviewVersionType.RawTranslation, "Initial translated draft", cancellationToken: cancellationToken).ConfigureAwait(false);
 
@@ -500,10 +496,56 @@ public sealed partial class FileSystemReviewService : IReviewService
             SourceFilePath = chapterSourceFilePath,
             DraftPath = draftPath,
             Status = ReviewChapterStatus.Translated,
-            WordCount = CountWords(text)
+            WordCount = CountWords(text),
+            ReviewNote = $"Imported from translation job {job.Id:N}."
         };
         await SaveMetadataAsync(workspace, chapter, cancellationToken).ConfigureAwait(false);
         return chapter;
+    }
+
+    private async Task<ReviewChapter> RefreshDraftFromJobAsync(ProjectWorkspace workspace, ReviewChapter chapter, TranslationJob job, string chapterSourceFilePath, CancellationToken cancellationToken)
+    {
+        if (File.Exists(chapter.DraftPath))
+        {
+            await WriteVersionAsync(workspace, chapter.ChapterNumber, chapter.DraftPath, ReviewVersionType.RawTranslation, "Raw translation before refresh", cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+
+        var text = await BuildDraftTextFromJobAsync(job, chapterSourceFilePath, cancellationToken).ConfigureAwait(false);
+        Directory.CreateDirectory(Path.GetDirectoryName(chapter.DraftPath)!);
+        await File.WriteAllTextAsync(chapter.DraftPath, text, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
+        await WriteVersionFromTextAsync(workspace, chapter.ChapterNumber, text, ReviewVersionType.RawTranslation, $"Refreshed from translation job {job.Id:N}", cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        var updated = chapter with
+        {
+            SourceFilePath = chapterSourceFilePath,
+            Status = ReviewChapterStatus.Translated,
+            WordCount = CountWords(text),
+            ReviewNote = $"Refreshed from translation job {job.Id:N}.",
+            UpdatedAtUtc = DateTimeOffset.UtcNow
+        };
+        await SaveMetadataAsync(workspace, updated, cancellationToken).ConfigureAwait(false);
+        return updated;
+    }
+
+    private static bool ShouldRefreshDraftFromJob(ReviewChapter chapter, TranslationJob job)
+    {
+        return chapter.Status == ReviewChapterStatus.Translated
+            && !chapter.IsApprovedLocked
+            && job.UpdatedAtUtc > chapter.UpdatedAtUtc;
+    }
+
+    private static async Task<string> BuildDraftTextFromJobAsync(TranslationJob job, string chapterSourceFilePath, CancellationToken cancellationToken)
+    {
+        var segmentTexts = new List<string>();
+        foreach (var item in job.Items
+            .Where(item => string.Equals(ResolveItemChapterPath(job, item), chapterSourceFilePath, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(item => item.SegmentIndex))
+        {
+            var outputPath = item.OutputPath ?? throw new InvalidOperationException($"Segment {item.SegmentIndex:0000} has no output path.");
+            segmentTexts.Add(await File.ReadAllTextAsync(outputPath, Encoding.UTF8, cancellationToken).ConfigureAwait(false));
+        }
+
+        return string.Join(Environment.NewLine + Environment.NewLine, segmentTexts.Select(text => text.Trim()).Where(text => text.Length > 0));
     }
 
     private static async Task<ReviewVersion> WriteVersionAsync(ProjectWorkspace workspace, int chapterNumber, string sourcePath, ReviewVersionType versionType, string notes = "", string author = "AI Translate Studio", CancellationToken cancellationToken = default)
@@ -545,9 +587,26 @@ public sealed partial class FileSystemReviewService : IReviewService
         await File.WriteAllTextAsync(markerPath, DateTimeOffset.UtcNow.ToString("O"), Encoding.UTF8, cancellationToken).ConfigureAwait(false);
     }
 
-    private static bool IsReviewChapterDeleted(ProjectWorkspace workspace, int chapterNumber)
+    private static bool IsReviewChapterDeletedForJob(ProjectWorkspace workspace, int chapterNumber, TranslationJob job)
     {
-        return File.Exists(DeletedMarkerPath(workspace, chapterNumber));
+        var markerPath = DeletedMarkerPath(workspace, chapterNumber);
+        if (!File.Exists(markerPath))
+        {
+            return false;
+        }
+
+        var text = File.ReadAllText(markerPath, Encoding.UTF8).Trim();
+        if (!DateTimeOffset.TryParse(text, out var deletedAtUtc))
+        {
+            return true;
+        }
+
+        return job.UpdatedAtUtc <= deletedAtUtc;
+    }
+
+    private static void ClearReviewChapterDeletedMarker(ProjectWorkspace workspace, int chapterNumber)
+    {
+        DeleteFileIfExists(DeletedMarkerPath(workspace, chapterNumber));
     }
 
     private static void DeleteFileIfExists(string path)

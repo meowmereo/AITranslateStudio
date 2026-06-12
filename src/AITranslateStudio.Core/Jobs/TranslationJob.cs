@@ -23,6 +23,16 @@ public sealed record TranslationJob
 
     public PromptProfile PromptProfile { get; init; } = new();
 
+    public JobExecutionOptions ExecutionOptions { get; init; } = new();
+
+    public int SegmentTargetTokens { get; init; } = 2500;
+
+    public int SegmentMaximumTokens { get; init; } = 3500;
+
+    public bool SegmentIncludeOverlapContext { get; init; }
+
+    public int SegmentOverlapTokenLimit { get; init; } = 200;
+
     public IReadOnlyList<TranslationJobItem> Items { get; init; } = [];
 
     public int TotalSegments => Items.Count;

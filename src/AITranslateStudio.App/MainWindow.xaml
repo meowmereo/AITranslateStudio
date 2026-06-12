@@ -307,9 +307,8 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="Chapter Preview"
+                                        <TextBlock Text="Chapter Manager"
                                                    Foreground="{StaticResource ShellTextBrush}"
                                                    FontSize="16"
                                                    FontWeight="SemiBold"
@@ -324,15 +323,6 @@
                                             </StackPanel>
                                         </Button>
                                         <Button Grid.Column="2"
-                                                Style="{StaticResource DialogPrimaryButtonStyle}"
-                                                Command="{Binding CreateTranslateJobsForAllChaptersCommand}"
-                                                Margin="0,0,8,0">
-                                            <StackPanel Orientation="Horizontal">
-                                                <materialDesign:PackIcon Kind="PlaylistPlus" Width="18" Height="18" Margin="0,0,8,0" />
-                                                <TextBlock Text="Create Job" />
-                                            </StackPanel>
-                                        </Button>
-                                        <Button Grid.Column="3"
                                                 Style="{StaticResource DialogSecondaryButtonStyle}"
                                                 Command="{Binding RefreshChapterCatalogCommand}">
                                             <StackPanel Orientation="Horizontal">
@@ -340,40 +330,6 @@
                                                 <TextBlock Text="Refresh" />
                                             </StackPanel>
                                         </Button>
-                                    </Grid>
-                                    <Grid Margin="0,0,0,12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="120" />
-                                            <ColumnDefinition Width="110" />
-                                            <ColumnDefinition Width="110" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="110" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="Segment settings"
-                                                   Foreground="{StaticResource ShellMutedTextBrush}"
-                                                   VerticalAlignment="Center" />
-                                        <TextBox Grid.Column="1"
-                                                 Style="{StaticResource DialogTextBoxStyle}"
-                                                 Text="{Binding SegmentTargetTokens, UpdateSourceTrigger=LostFocus}"
-                                                 ToolTip="Target tokens"
-                                                 Margin="0,0,8,0" />
-                                        <TextBox Grid.Column="2"
-                                                 Style="{StaticResource DialogTextBoxStyle}"
-                                                 Text="{Binding SegmentMaximumTokens, UpdateSourceTrigger=LostFocus}"
-                                                 ToolTip="Maximum tokens"
-                                                 Margin="0,0,8,0" />
-                                        <CheckBox Grid.Column="3"
-                                                  IsChecked="{Binding SegmentIncludeOverlapContext}"
-                                                  Foreground="{StaticResource ShellTextBrush}"
-                                                  VerticalAlignment="Center"
-                                                  Margin="0,0,10,0">
-                                            <TextBlock Text="Overlap" />
-                                        </CheckBox>
-                                        <TextBox Grid.Column="4"
-                                                 Style="{StaticResource DialogTextBoxStyle}"
-                                                 Text="{Binding SegmentOverlapTokenLimit, UpdateSourceTrigger=LostFocus}"
-                                                 ToolTip="Overlap token limit"
-                                                 Margin="0" />
                                     </Grid>
                                     <Border Background="{StaticResource ShellMenuSurfaceBrush}"
                                             BorderBrush="{StaticResource ShellBorderBrush}"
@@ -406,50 +362,49 @@
                                         </Grid.RowDefinitions>
                                         <Grid Grid.Row="0" Margin="0,0,0,8">
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="44" />
                                                 <ColumnDefinition Width="72" />
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="130" />
                                                 <ColumnDefinition Width="110" />
                                                 <ColumnDefinition Width="150" />
-                                                <ColumnDefinition Width="260" />
+                                                <ColumnDefinition Width="176" />
                                             </Grid.ColumnDefinitions>
-                                                <CheckBox IsChecked="{Binding SelectAllChapters}"
-                                                          ToolTip="Select all chapters"
-                                                          VerticalAlignment="Center" />
-                                                <TextBlock Grid.Column="1" Text="No." Foreground="{StaticResource ShellMutedTextBrush}" />
-                                                <TextBlock Grid.Column="2" Text="Title" Foreground="{StaticResource ShellMutedTextBrush}" />
-                                                <TextBlock Grid.Column="3" Text="Status" Foreground="{StaticResource ShellMutedTextBrush}" />
-                                                <TextBlock Grid.Column="4" Text="Chars" Foreground="{StaticResource ShellMutedTextBrush}" />
-                                                <TextBlock Grid.Column="5" Text="Source" Foreground="{StaticResource ShellMutedTextBrush}" />
-                                                <TextBlock Grid.Column="6" Text="Actions" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Text="No." Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="1" Text="Title" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="2" Text="Status" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="3" Text="Chars" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="4" Text="Source" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="5" Text="Actions" Foreground="{StaticResource ShellMutedTextBrush}" />
                                         </Grid>
                                         <ItemsControl Grid.Row="1" ItemsSource="{Binding Chapters}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
                                                     <Grid Margin="0,0,0,8">
                                                         <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="44" />
                                                             <ColumnDefinition Width="72" />
                                                             <ColumnDefinition Width="*" />
                                                             <ColumnDefinition Width="130" />
                                                             <ColumnDefinition Width="110" />
                                                             <ColumnDefinition Width="150" />
-                                                            <ColumnDefinition Width="260" />
+                                                            <ColumnDefinition Width="176" />
                                                         </Grid.ColumnDefinitions>
-                                                            <CheckBox IsChecked="{Binding IsSelected}"
-                                                                      VerticalAlignment="Center" />
-                                                            <TextBlock Grid.Column="1" Text="{Binding Number}" Foreground="{StaticResource ShellTextBrush}" />
-                                                            <TextBlock Grid.Column="2" Text="{Binding Title}" Foreground="{StaticResource ShellTextBrush}" TextTrimming="CharacterEllipsis" />
-                                                            <TextBlock Grid.Column="3" Text="{Binding Status}" Foreground="{StaticResource ShellMutedTextBrush}" />
-                                                            <TextBlock Grid.Column="4" Text="{Binding CharacterCount}" Foreground="{StaticResource ShellMutedTextBrush}" />
-                                                            <TextBlock Grid.Column="5" Text="{Binding SourceFileName}" Foreground="{StaticResource ShellMutedTextBrush}" TextTrimming="CharacterEllipsis" />
-                                                            <StackPanel Grid.Column="6" Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Number}" Foreground="{StaticResource ShellTextBrush}" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding Title}" Foreground="{StaticResource ShellTextBrush}" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Grid.Column="2" Text="{Binding Status}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                            <TextBlock Grid.Column="3" Text="{Binding CharacterCount}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                            <TextBlock Grid.Column="4" Text="{Binding SourceFileName}" Foreground="{StaticResource ShellMutedTextBrush}" TextTrimming="CharacterEllipsis" />
+                                                            <StackPanel Grid.Column="5" Orientation="Horizontal">
                                                             <Button Style="{StaticResource TableIconButtonStyle}"
                                                                     ToolTip="Split merged chapter"
                                                                     Command="{Binding DataContext.SplitMergedChapterCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                     CommandParameter="{Binding}">
                                                                 <materialDesign:PackIcon Kind="ContentCut" Width="15" Height="15" />
+                                                            </Button>
+                                                            <Button Style="{StaticResource TableIconButtonStyle}"
+                                                                    ToolTip="Split by heading pattern"
+                                                                    Command="{Binding DataContext.SplitChapterByPatternCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}">
+                                                                <materialDesign:PackIcon Kind="Regex" Width="15" Height="15" />
                                                             </Button>
                                                             <Button Style="{StaticResource TableIconButtonStyle}"
                                                                     ToolTip="Rename chapter"
@@ -464,24 +419,6 @@
                                                                 <materialDesign:PackIcon Kind="SortNumericAscending" Width="15" Height="15" />
                                                             </Button>
                                                             <Button Style="{StaticResource TableIconButtonStyle}"
-                                                                    ToolTip="Generate segment preview"
-                                                                    Command="{Binding DataContext.CreateSegmentPlanCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                    CommandParameter="{Binding}">
-                                                                <materialDesign:PackIcon Kind="CallSplit" Width="15" Height="15" />
-                                                            </Button>
-                                                            <Button Style="{StaticResource TableIconButtonStyle}"
-                                                                    ToolTip="Load saved segment plan"
-                                                                    Command="{Binding DataContext.LoadSegmentPlanCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                    CommandParameter="{Binding}">
-                                                                <materialDesign:PackIcon Kind="FileEyeOutline" Width="15" Height="15" />
-                                                            </Button>
-                                                            <Button Style="{StaticResource TableIconButtonStyle}"
-                                                                    ToolTip="Create translate job"
-                                                                    Command="{Binding DataContext.CreateTranslateJobCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                    CommandParameter="{Binding}">
-                                                                <materialDesign:PackIcon Kind="PlaylistPlus" Width="15" Height="15" />
-                                                            </Button>
-                                                            <Button Style="{StaticResource TableIconButtonStyle}"
                                                                     ToolTip="Delete chapter"
                                                                     Command="{Binding DataContext.DeleteChapterCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                     CommandParameter="{Binding}">
@@ -493,54 +430,6 @@
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
                                     </Grid>
-                                    <Border Background="{StaticResource ShellMenuSurfaceBrush}"
-                                            BorderBrush="{StaticResource ShellBorderBrush}"
-                                            BorderThickness="1"
-                                            CornerRadius="4"
-                                            Padding="10"
-                                            Margin="0,14,0,0"
-                                            Visibility="{Binding SegmentPreviewVisibility}">
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding SegmentPreviewHeader}"
-                                                       Foreground="{StaticResource ShellTextBrush}"
-                                                       FontWeight="SemiBold"
-                                                       Margin="0,0,0,8" />
-                                            <Grid Margin="0,0,0,8">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="70" />
-                                                    <ColumnDefinition Width="90" />
-                                                    <ColumnDefinition Width="90" />
-                                                    <ColumnDefinition Width="120" />
-                                                    <ColumnDefinition Width="*" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Text="No." Foreground="{StaticResource ShellMutedTextBrush}" />
-                                                <TextBlock Grid.Column="1" Text="Tokens" Foreground="{StaticResource ShellMutedTextBrush}" />
-                                                <TextBlock Grid.Column="2" Text="Chars" Foreground="{StaticResource ShellMutedTextBrush}" />
-                                                <TextBlock Grid.Column="3" Text="Status" Foreground="{StaticResource ShellMutedTextBrush}" />
-                                                <TextBlock Grid.Column="4" Text="Preview" Foreground="{StaticResource ShellMutedTextBrush}" />
-                                            </Grid>
-                                            <ItemsControl ItemsSource="{Binding Segments}">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <Grid Margin="0,0,0,8">
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="70" />
-                                                                <ColumnDefinition Width="90" />
-                                                                <ColumnDefinition Width="90" />
-                                                                <ColumnDefinition Width="120" />
-                                                                <ColumnDefinition Width="*" />
-                                                            </Grid.ColumnDefinitions>
-                                                            <TextBlock Text="{Binding Index}" Foreground="{StaticResource ShellTextBrush}" />
-                                                            <TextBlock Grid.Column="1" Text="{Binding TokenCount}" Foreground="{StaticResource ShellMutedTextBrush}" />
-                                                            <TextBlock Grid.Column="2" Text="{Binding CharacterCount}" Foreground="{StaticResource ShellMutedTextBrush}" />
-                                                            <TextBlock Grid.Column="3" Text="{Binding Status}" Foreground="{StaticResource ShellMutedTextBrush}" />
-                                                            <TextBlock Grid.Column="4" Text="{Binding PreviewText}" Foreground="{StaticResource ShellTextBrush}" TextTrimming="CharacterEllipsis" />
-                                                        </Grid>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </StackPanel>
-                                    </Border>
                                 </StackPanel>
                             </Border>
                             <Border Background="{StaticResource ShellElevatedSurfaceBrush}"
@@ -597,6 +486,290 @@
                                                   SelectedItem="{Binding SelectedTranslationPreset}"
                                                   DisplayMemberPath="DisplayName" />
                                     </Grid>
+                                    <Border Background="{StaticResource ShellMenuSurfaceBrush}"
+                                            BorderBrush="{StaticResource ShellBorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="12"
+                                            Margin="0,0,0,14">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,12">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Job Setup"
+                                                           Foreground="{StaticResource ShellTextBrush}"
+                                                           FontWeight="SemiBold"
+                                                           VerticalAlignment="Center" />
+                                                <Button Grid.Column="1"
+                                                        Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                        Command="{Binding ToggleJobAdvancedOptionsCommand}"
+                                                        Margin="0,0,8,0">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <materialDesign:PackIcon Kind="TuneVertical" Width="18" Height="18" Margin="0,0,8,0" />
+                                                        <TextBlock Text="{Binding JobAdvancedOptionsButtonText}" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Grid.Column="2"
+                                                        Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                        Command="{Binding PreviewJobSegmentsCommand}"
+                                                        Margin="0,0,8,0">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <materialDesign:PackIcon Kind="FileEyeOutline" Width="18" Height="18" Margin="0,0,8,0" />
+                                                        <TextBlock Text="Preview Segments" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Grid.Column="3"
+                                                        Style="{StaticResource DialogPrimaryButtonStyle}"
+                                                        Command="{Binding CreateTranslateJobsForAllChaptersCommand}">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <materialDesign:PackIcon Kind="PlaylistPlus" Width="18" Height="18" Margin="0,0,8,0" />
+                                                        <TextBlock Text="Create Job" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </Grid>
+                                            <Border Background="{StaticResource ShellElevatedSurfaceBrush}"
+                                                    BorderBrush="{StaticResource ShellBorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="4"
+                                                    Padding="12"
+                                                    Margin="0,0,0,12"
+                                                    Visibility="{Binding JobAdvancedOptionsVisibility}">
+                                                <StackPanel>
+                                                    <TextBlock Text="Advanced Options"
+                                                               Foreground="{StaticResource ShellTextBrush}"
+                                                               FontWeight="SemiBold"
+                                                               Margin="0,0,0,10" />
+                                                    <Grid Margin="0,0,0,12">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="90" />
+                                                            <ColumnDefinition Width="110" />
+                                                            <ColumnDefinition Width="90" />
+                                                            <ColumnDefinition Width="110" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="90" />
+                                                            <ColumnDefinition Width="90" />
+                                                            <ColumnDefinition Width="170" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="Target" Foreground="{StaticResource ShellMutedTextBrush}" VerticalAlignment="Center" />
+                                                        <TextBox Grid.Column="1"
+                                                                 Style="{StaticResource DialogTextBoxStyle}"
+                                                                 Text="{Binding SegmentTargetTokens, UpdateSourceTrigger=LostFocus}"
+                                                                 ToolTip="Target tokens"
+                                                                 Margin="0,0,10,0" />
+                                                        <TextBlock Grid.Column="2" Text="Maximum" Foreground="{StaticResource ShellMutedTextBrush}" VerticalAlignment="Center" />
+                                                        <TextBox Grid.Column="3"
+                                                                 Style="{StaticResource DialogTextBoxStyle}"
+                                                                 Text="{Binding SegmentMaximumTokens, UpdateSourceTrigger=LostFocus}"
+                                                                 ToolTip="Maximum tokens"
+                                                                 Margin="0,0,10,0" />
+                                                        <CheckBox Grid.Column="4"
+                                                                  IsChecked="{Binding SegmentIncludeOverlapContext}"
+                                                                  Foreground="{StaticResource ShellTextBrush}"
+                                                                  VerticalAlignment="Center"
+                                                                  Margin="0,0,10,0">
+                                                            <TextBlock Text="Overlap" />
+                                                        </CheckBox>
+                                                        <TextBox Grid.Column="5"
+                                                                 Style="{StaticResource DialogTextBoxStyle}"
+                                                                 Text="{Binding SegmentOverlapTokenLimit, UpdateSourceTrigger=LostFocus}"
+                                                                 ToolTip="Overlap token limit"
+                                                                 Margin="0,0,10,0" />
+                                                        <TextBlock Grid.Column="6" Text="Speed" Foreground="{StaticResource ShellMutedTextBrush}" VerticalAlignment="Center" />
+                                                        <ComboBox Grid.Column="7"
+                                                                  Style="{StaticResource DialogComboBoxStyle}"
+                                                                  ItemsSource="{Binding JobSpeedModes}"
+                                                                  SelectedItem="{Binding SelectedJobSpeedMode}" />
+                                                    </Grid>
+                                                    <Grid Margin="0,0,0,12">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="90" />
+                                                            <ColumnDefinition Width="110" />
+                                                            <ColumnDefinition Width="90" />
+                                                            <ColumnDefinition Width="110" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="70" />
+                                                            <ColumnDefinition Width="110" />
+                                                            <ColumnDefinition Width="70" />
+                                                            <ColumnDefinition Width="110" />
+                                                            <ColumnDefinition Width="70" />
+                                                            <ColumnDefinition Width="110" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="Timeout" Foreground="{StaticResource ShellMutedTextBrush}" VerticalAlignment="Center" />
+                                                        <TextBox Grid.Column="1"
+                                                                 Style="{StaticResource DialogTextBoxStyle}"
+                                                                 Text="{Binding JobTimeoutSeconds, UpdateSourceTrigger=LostFocus}"
+                                                                 ToolTip="Timeout per request in seconds"
+                                                                 Margin="0,0,10,0" />
+                                                        <TextBlock Grid.Column="2" Text="Retries" Foreground="{StaticResource ShellMutedTextBrush}" VerticalAlignment="Center" />
+                                                        <TextBox Grid.Column="3"
+                                                                 Style="{StaticResource DialogTextBoxStyle}"
+                                                                 Text="{Binding JobRetryCount, UpdateSourceTrigger=LostFocus}"
+                                                                 ToolTip="Retry count per segment request"
+                                                                 Margin="0,0,10,0" />
+                                                        <CheckBox Grid.Column="4"
+                                                                  IsChecked="{Binding JobEnableApiRateLimit}"
+                                                                  Foreground="{StaticResource ShellTextBrush}"
+                                                                  VerticalAlignment="Center"
+                                                                  Margin="0,0,12,0">
+                                                            <TextBlock Text="API rate limit" />
+                                                        </CheckBox>
+                                                        <TextBlock Grid.Column="5" Text="RPM" Foreground="{StaticResource ShellMutedTextBrush}" VerticalAlignment="Center" />
+                                                        <TextBox Grid.Column="6"
+                                                                 Style="{StaticResource DialogTextBoxStyle}"
+                                                                 Text="{Binding JobRequestsPerMinute, UpdateSourceTrigger=LostFocus}"
+                                                                 ToolTip="Requests per minute"
+                                                                 Margin="0,0,10,0" />
+                                                        <TextBlock Grid.Column="7" Text="TPM" Foreground="{StaticResource ShellMutedTextBrush}" VerticalAlignment="Center" />
+                                                        <TextBox Grid.Column="8"
+                                                                 Style="{StaticResource DialogTextBoxStyle}"
+                                                                 Text="{Binding JobTokensPerMinute, UpdateSourceTrigger=LostFocus}"
+                                                                 ToolTip="Tokens per minute"
+                                                                 Margin="0,0,10,0" />
+                                                        <TextBlock Grid.Column="9" Text="RPD" Foreground="{StaticResource ShellMutedTextBrush}" VerticalAlignment="Center" />
+                                                        <TextBox Grid.Column="10"
+                                                                 Style="{StaticResource DialogTextBoxStyle}"
+                                                                 Text="{Binding JobRequestsPerDay, UpdateSourceTrigger=LostFocus}"
+                                                                 ToolTip="Requests per day" />
+                                                    </Grid>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="180" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <CheckBox IsChecked="{Binding JobEnablePreTranslationGlossary}"
+                                                                  Foreground="{StaticResource ShellTextBrush}"
+                                                                  VerticalAlignment="Center"
+                                                                  Margin="0,0,12,0">
+                                                            <TextBlock Text="Glossy pre-convert" />
+                                                        </CheckBox>
+                                                        <ComboBox Grid.Column="1"
+                                                                  Style="{StaticResource DialogComboBoxStyle}"
+                                                                  ItemsSource="{Binding CustomGlossaries}"
+                                                                  SelectedItem="{Binding SelectedJobCustomGlossary}"
+                                                                  DisplayMemberPath="DisplayName"
+                                                                  Margin="0,0,12,0" />
+                                                        <CheckBox Grid.Column="2"
+                                                                  IsChecked="{Binding JobReplaceGlossaryRawWithTags}"
+                                                                  Foreground="{StaticResource ShellTextBrush}"
+                                                                  VerticalAlignment="Center"
+                                                                  Margin="0,0,12,0">
+                                                            <TextBlock Text="Use tags" />
+                                                        </CheckBox>
+                                                        <CheckBox Grid.Column="3"
+                                                                  IsChecked="{Binding JobRestoreGlossaryTagsAfterTranslation}"
+                                                                  Foreground="{StaticResource ShellTextBrush}"
+                                                                  VerticalAlignment="Center">
+                                                            <TextBlock Text="Restore target" />
+                                                        </CheckBox>
+                                                    </Grid>
+                                                </StackPanel>
+                                            </Border>
+                                            <TextBlock Text="No source chapters found. Import or process chapters first."
+                                                       Foreground="{StaticResource ShellMutedTextBrush}"
+                                                       Visibility="{Binding JobSetupEmptyVisibility}" />
+                                            <Grid Visibility="{Binding JobSetupChapterVisibility}">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+                                                <Grid Grid.Row="0" Margin="0,0,0,8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="44" />
+                                                        <ColumnDefinition Width="72" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="130" />
+                                                        <ColumnDefinition Width="110" />
+                                                        <ColumnDefinition Width="150" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <CheckBox IsChecked="{Binding SelectAllChapters}"
+                                                              ToolTip="Select all chapters"
+                                                              VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Text="No." Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                    <TextBlock Grid.Column="2" Text="Title" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                    <TextBlock Grid.Column="3" Text="Status" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                    <TextBlock Grid.Column="4" Text="Chars" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                    <TextBlock Grid.Column="5" Text="Source" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                </Grid>
+                                                <ItemsControl Grid.Row="1" ItemsSource="{Binding Chapters}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Grid Margin="0,0,0,8">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="44" />
+                                                                    <ColumnDefinition Width="72" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="130" />
+                                                                    <ColumnDefinition Width="110" />
+                                                                    <ColumnDefinition Width="150" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Center" />
+                                                                <TextBlock Grid.Column="1" Text="{Binding Number}" Foreground="{StaticResource ShellTextBrush}" />
+                                                                <TextBlock Grid.Column="2" Text="{Binding Title}" Foreground="{StaticResource ShellTextBrush}" TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Grid.Column="3" Text="{Binding Status}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                                <TextBlock Grid.Column="4" Text="{Binding CharacterCount}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                                <TextBlock Grid.Column="5" Text="{Binding SourceFileName}" Foreground="{StaticResource ShellMutedTextBrush}" TextTrimming="CharacterEllipsis" />
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </Grid>
+                                            <Border Background="{StaticResource ShellElevatedSurfaceBrush}"
+                                                    BorderBrush="{StaticResource ShellBorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="4"
+                                                    Padding="10"
+                                                    Margin="0,14,0,0"
+                                                    Visibility="{Binding SegmentPreviewVisibility}">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding SegmentPreviewHeader}"
+                                                               Foreground="{StaticResource ShellTextBrush}"
+                                                               FontWeight="SemiBold"
+                                                               Margin="0,0,0,8" />
+                                                    <Grid Margin="0,0,0,8">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="70" />
+                                                            <ColumnDefinition Width="90" />
+                                                            <ColumnDefinition Width="90" />
+                                                            <ColumnDefinition Width="120" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="No." Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                        <TextBlock Grid.Column="1" Text="Tokens" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                        <TextBlock Grid.Column="2" Text="Chars" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                        <TextBlock Grid.Column="3" Text="Status" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                        <TextBlock Grid.Column="4" Text="Preview" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                    </Grid>
+                                                    <ItemsControl ItemsSource="{Binding Segments}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Grid Margin="0,0,0,8">
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="70" />
+                                                                        <ColumnDefinition Width="90" />
+                                                                        <ColumnDefinition Width="90" />
+                                                                        <ColumnDefinition Width="120" />
+                                                                        <ColumnDefinition Width="*" />
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <TextBlock Text="{Binding Index}" Foreground="{StaticResource ShellTextBrush}" />
+                                                                    <TextBlock Grid.Column="1" Text="{Binding TokenCount}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                                    <TextBlock Grid.Column="2" Text="{Binding CharacterCount}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                                    <TextBlock Grid.Column="3" Text="{Binding Status}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                                    <TextBlock Grid.Column="4" Text="{Binding PreviewText}" Foreground="{StaticResource ShellTextBrush}" TextTrimming="CharacterEllipsis" />
+                                                                </Grid>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+                                    </Border>
                                     <Grid Margin="0,0,0,8">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="90" />
@@ -615,8 +788,13 @@
                                         <TextBlock Grid.Column="5" Text="Last Error" Foreground="{StaticResource ShellMutedTextBrush}" />
                                         <TextBlock Grid.Column="6" Text="Actions" Foreground="{StaticResource ShellMutedTextBrush}" />
                                     </Grid>
-                                    <ItemsControl ItemsSource="{Binding Jobs}">
-                                        <ItemsControl.ItemTemplate>
+                                    <ListBox ItemsSource="{Binding Jobs}"
+                                             SelectedItem="{Binding SelectedJob}"
+                                             Background="Transparent"
+                                             BorderThickness="0"
+                                             Padding="0"
+                                             Margin="0,0,0,14">
+                                        <ListBox.ItemTemplate>
                                             <DataTemplate>
                                                 <Grid Margin="0,0,0,8">
                                                     <Grid.ColumnDefinitions>
@@ -668,8 +846,119 @@
                                                     </StackPanel>
                                                 </Grid>
                                             </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                    <Border Background="{StaticResource ShellMenuSurfaceBrush}"
+                                            BorderBrush="{StaticResource ShellBorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="12">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Job Progress"
+                                                           Foreground="{StaticResource ShellTextBrush}"
+                                                           FontWeight="SemiBold" />
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding JobItemStatus}"
+                                                           Foreground="{StaticResource ShellMutedTextBrush}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </Grid>
+                                            <Grid Margin="0,0,0,8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="110" />
+                                                    <ColumnDefinition Width="170" />
+                                                    <ColumnDefinition Width="120" />
+                                                    <ColumnDefinition Width="120" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Chapter" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="1" Text="Source" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="2" Text="Progress" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="3" Text="Status" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="4" Text="Chapter progress" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                            </Grid>
+                                            <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto" Margin="0,0,0,14">
+                                                <ItemsControl ItemsSource="{Binding JobChapterProgress}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Grid Margin="0,0,0,8">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="110" />
+                                                                    <ColumnDefinition Width="170" />
+                                                                    <ColumnDefinition Width="120" />
+                                                                    <ColumnDefinition Width="120" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <TextBlock Text="{Binding Chapter}" Foreground="{StaticResource ShellTextBrush}" />
+                                                                <TextBlock Grid.Column="1" Text="{Binding SourceFileName}" Foreground="{StaticResource ShellMutedTextBrush}" TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Grid.Column="2" Text="{Binding Progress}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                                <TextBlock Grid.Column="3" Text="{Binding Status}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                                <TextBlock Grid.Column="4" Text="{Binding FailedSegments, StringFormat=Failed: {0}}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </ScrollViewer>
+                                            <Grid Margin="0,0,0,8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="110" />
+                                                    <ColumnDefinition Width="150" />
+                                                    <ColumnDefinition Width="90" />
+                                                    <ColumnDefinition Width="110" />
+                                                    <ColumnDefinition Width="80" />
+                                                    <ColumnDefinition Width="90" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="70" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Chapter" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="1" Text="Source" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="2" Text="Segment" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="3" Text="Status" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="4" Text="Retry" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="5" Text="Output" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="6" Text="Error" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="7" Text="Open" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                            </Grid>
+                                            <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
+                                                <ItemsControl ItemsSource="{Binding JobItems}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Grid Margin="0,0,0,8">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="110" />
+                                                                    <ColumnDefinition Width="150" />
+                                                                    <ColumnDefinition Width="90" />
+                                                                    <ColumnDefinition Width="110" />
+                                                                    <ColumnDefinition Width="80" />
+                                                                    <ColumnDefinition Width="90" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="70" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <TextBlock Text="{Binding Chapter}" Foreground="{StaticResource ShellTextBrush}" />
+                                                                <TextBlock Grid.Column="1" Text="{Binding SourceFileName}" Foreground="{StaticResource ShellMutedTextBrush}" TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Grid.Column="2" Text="{Binding Segment}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                                <TextBlock Grid.Column="3" Text="{Binding Status}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                                <TextBlock Grid.Column="4" Text="{Binding RetryCount}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                                <TextBlock Grid.Column="5" Text="{Binding Output}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                                <TextBlock Grid.Column="6" Text="{Binding Error}" Foreground="{StaticResource ShellMutedTextBrush}" TextTrimming="CharacterEllipsis" />
+                                                                <Button Grid.Column="7"
+                                                                        Style="{StaticResource TableIconButtonStyle}"
+                                                                        ToolTip="Open translated segment output"
+                                                                        Command="{Binding DataContext.OpenJobItemOutputCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                        CommandParameter="{Binding}">
+                                                                    <materialDesign:PackIcon Kind="FileEyeOutline" Width="15" Height="15" />
+                                                                </Button>
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </ScrollViewer>
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
                             </Border>
                             <Border Background="{StaticResource ShellElevatedSurfaceBrush}"
@@ -696,6 +985,7 @@
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="Model ID"
                                                    Foreground="{StaticResource ShellMutedTextBrush}"
@@ -716,6 +1006,15 @@
                                                   DisplayMemberPath="DisplayName"
                                                   Margin="0,0,8,0" />
                                         <Button Grid.Column="4"
+                                                Style="{StaticResource DialogPrimaryButtonStyle}"
+                                                Margin="0,0,8,0"
+                                                Command="{Binding CreateProviderProfileCommand}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <materialDesign:PackIcon Kind="PlusCircleOutline" Width="18" Height="18" Margin="0,0,8,0" />
+                                                <TextBlock Text="Create" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Grid.Column="5"
                                                 Style="{StaticResource DialogSecondaryButtonStyle}"
                                                 Margin="0,0,8,0"
                                                 Command="{Binding ManageSelectedProviderProfileCommand}">
@@ -724,7 +1023,7 @@
                                                 <TextBlock Text="Config" />
                                             </StackPanel>
                                         </Button>
-                                        <Button Grid.Column="5"
+                                        <Button Grid.Column="6"
                                                 Style="{StaticResource DialogSecondaryButtonStyle}"
                                                 Margin="0,0,8,0"
                                                 Command="{Binding AddSelectedProviderKeyCommand}">
@@ -733,7 +1032,7 @@
                                                 <TextBlock Text="Key" />
                                             </StackPanel>
                                         </Button>
-                                        <Button Grid.Column="6"
+                                        <Button Grid.Column="7"
                                                 Style="{StaticResource DialogSecondaryButtonStyle}"
                                                 Margin="0,0,8,0"
                                                 Command="{Binding TestSelectedProviderProfileCommand}">
@@ -742,7 +1041,7 @@
                                                 <TextBlock Text="Test" />
                                             </StackPanel>
                                         </Button>
-                                        <Button Grid.Column="7"
+                                        <Button Grid.Column="8"
                                                 Style="{StaticResource DialogSecondaryButtonStyle}"
                                                 Margin="0,0,8,0"
                                                 Command="{Binding TranslateSelectedProviderProfileCommand}">
@@ -751,7 +1050,7 @@
                                                 <TextBlock Text="Translate" />
                                             </StackPanel>
                                         </Button>
-                                        <Button Grid.Column="8"
+                                        <Button Grid.Column="9"
                                                 Style="{StaticResource DialogSecondaryButtonStyle}"
                                                 Command="{Binding ImportProviderProfilesCommand}">
                                             <StackPanel Orientation="Horizontal">
@@ -822,7 +1121,7 @@
                                             <ColumnDefinition Width="180" />
                                             <ColumnDefinition Width="150" />
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="120" />
+                                            <ColumnDefinition Width="156" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="Profile" Foreground="{StaticResource ShellMutedTextBrush}" />
                                         <TextBlock Grid.Column="1" Text="Provider" Foreground="{StaticResource ShellMutedTextBrush}" />
@@ -837,12 +1136,18 @@
                                                         <ColumnDefinition Width="180" />
                                                         <ColumnDefinition Width="150" />
                                                         <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="120" />
+                                                        <ColumnDefinition Width="156" />
                                                     </Grid.ColumnDefinitions>
                                                     <TextBlock Text="{Binding DisplayName}" Foreground="{StaticResource ShellTextBrush}" />
                                                     <TextBlock Grid.Column="1" Text="{Binding ProviderId}" Foreground="{StaticResource ShellMutedTextBrush}" />
                                                     <TextBlock Grid.Column="2" Text="{Binding Capabilities}" Foreground="{StaticResource ShellMutedTextBrush}" />
                                                     <StackPanel Grid.Column="3" Orientation="Horizontal">
+                                                        <Button Style="{StaticResource TableIconButtonStyle}"
+                                                                ToolTip="Manage keys"
+                                                                Command="{Binding DataContext.ShowProviderKeysCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                CommandParameter="{Binding}">
+                                                            <materialDesign:PackIcon Kind="KeyChain" Width="15" Height="15" />
+                                                        </Button>
                                                         <Button Style="{StaticResource TableIconButtonStyle}"
                                                                 ToolTip="Add protected API key"
                                                                 Command="{Binding DataContext.AddProviderKeyCommand, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -860,6 +1165,87 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
+                                    <Border Background="{StaticResource ShellMenuSurfaceBrush}"
+                                            BorderBrush="{StaticResource ShellBorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="12"
+                                            Margin="0,12,0,0"
+                                            Visibility="{Binding ProviderKeysVisibility}">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding ProviderKeyPanelTitle}"
+                                                           Foreground="{StaticResource ShellTextBrush}"
+                                                           FontWeight="SemiBold"
+                                                           VerticalAlignment="Center" />
+                                                <Button Grid.Column="1"
+                                                        Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                        Command="{Binding AddProviderKeyCommand}"
+                                                        CommandParameter="{Binding ManagedProviderProfile}"
+                                                        Margin="0,0,8,0">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <materialDesign:PackIcon Kind="KeyPlus" Width="18" Height="18" Margin="0,0,8,0" />
+                                                        <TextBlock Text="Add Key" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Grid.Column="2"
+                                                        Style="{StaticResource TableIconButtonStyle}"
+                                                        ToolTip="Close key manager"
+                                                        Command="{Binding CloseProviderKeysCommand}">
+                                                    <materialDesign:PackIcon Kind="Close" Width="15" Height="15" />
+                                                </Button>
+                                            </Grid>
+                                            <Grid Margin="0,0,0,8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="220" />
+                                                    <ColumnDefinition Width="110" />
+                                                    <ColumnDefinition Width="120" />
+                                                    <ColumnDefinition Width="120" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="80" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Key" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="1" Text="Status" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="2" Text="Last Used" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="3" Text="Cooldown" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="4" Text="Last Error" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="5" Text="Actions" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                            </Grid>
+                                            <ItemsControl ItemsSource="{Binding ProviderKeys}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Grid Margin="0,0,0,8">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="220" />
+                                                                <ColumnDefinition Width="110" />
+                                                                <ColumnDefinition Width="120" />
+                                                                <ColumnDefinition Width="120" />
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="80" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Text="{Binding DisplayName}" Foreground="{StaticResource ShellTextBrush}" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding Status}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                            <TextBlock Grid.Column="2" Text="{Binding LastUsed}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                            <TextBlock Grid.Column="3" Text="{Binding Cooldown}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                            <TextBlock Grid.Column="4" Text="{Binding LastError}" Foreground="{StaticResource ShellMutedTextBrush}" TextTrimming="CharacterEllipsis" />
+                                                            <Button Grid.Column="5"
+                                                                    Style="{StaticResource TableIconButtonStyle}"
+                                                                    ToolTip="Delete provider key"
+                                                                    Command="{Binding DataContext.DeleteProviderKeyCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}">
+                                                                <materialDesign:PackIcon Kind="TrashCanOutline" Width="15" Height="15" />
+                                                            </Button>
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
                                     <TextBlock Text="Prompt Profiles"
                                                Foreground="{StaticResource ShellTextBrush}"
                                                FontWeight="SemiBold"
@@ -943,11 +1329,19 @@
                                                         <ColumnDefinition Width="180" />
                                                         <ColumnDefinition Width="220" />
                                                         <ColumnDefinition Width="100" />
+                                                        <ColumnDefinition Width="44" />
                                                     </Grid.ColumnDefinitions>
                                                     <TextBlock Text="{Binding DisplayName}" Foreground="{StaticResource ShellTextBrush}" />
                                                     <TextBlock Grid.Column="1" Text="{Binding Provider}" Foreground="{StaticResource ShellMutedTextBrush}" />
                                                     <TextBlock Grid.Column="2" Text="{Binding Prompt}" Foreground="{StaticResource ShellMutedTextBrush}" />
                                                     <TextBlock Grid.Column="3" Text="{Binding Segment}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                    <Button Grid.Column="4"
+                                                            Style="{StaticResource TableIconButtonStyle}"
+                                                            ToolTip="Delete preset"
+                                                            Command="{Binding DataContext.DeleteTranslationPresetCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}">
+                                                        <materialDesign:PackIcon Kind="TrashCanOutline" Width="15" Height="15" />
+                                                    </Button>
                                                 </Grid>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
@@ -1009,17 +1403,19 @@
                                                  Text="{Binding DictionaryTarget, UpdateSourceTrigger=PropertyChanged}"
                                                  Margin="0,0,0,8" />
                                         <TextBlock Grid.Row="1" Text="Type" Foreground="{StaticResource ShellMutedTextBrush}" VerticalAlignment="Center" />
-                                        <TextBox Grid.Row="1"
-                                                 Grid.Column="1"
-                                                 Style="{StaticResource DialogTextBoxStyle}"
-                                                 Text="{Binding DictionaryType, UpdateSourceTrigger=PropertyChanged}"
-                                                 Margin="0,0,14,8" />
+                                        <ComboBox Grid.Row="1"
+                                                  Grid.Column="1"
+                                                  Style="{StaticResource DialogComboBoxStyle}"
+                                                  ItemsSource="{Binding DictionaryTypes}"
+                                                  SelectedItem="{Binding DictionaryType}"
+                                                  Margin="0,0,14,8" />
                                         <TextBlock Grid.Row="1" Grid.Column="2" Text="Lock" Foreground="{StaticResource ShellMutedTextBrush}" VerticalAlignment="Center" />
-                                        <TextBox Grid.Row="1"
-                                                 Grid.Column="3"
-                                                 Style="{StaticResource DialogTextBoxStyle}"
-                                                 Text="{Binding DictionaryLockMode, UpdateSourceTrigger=PropertyChanged}"
-                                                 Margin="0,0,0,8" />
+                                        <ComboBox Grid.Row="1"
+                                                  Grid.Column="3"
+                                                  Style="{StaticResource DialogComboBoxStyle}"
+                                                  ItemsSource="{Binding DictionaryLockModes}"
+                                                  SelectedItem="{Binding DictionaryLockMode}"
+                                                  Margin="0,0,0,8" />
                                         <TextBlock Grid.Row="2" Text="Priority" Foreground="{StaticResource ShellMutedTextBrush}" VerticalAlignment="Center" />
                                         <TextBox Grid.Row="2"
                                                  Grid.Column="1"
@@ -1042,16 +1438,317 @@
                                                  Margin="0" />
                                     </Grid>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                                        <Button Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                Command="{Binding ClearDictionaryEntryCommand}"
+                                                Margin="0,0,8,0">
+                                            New
+                                        </Button>
                                         <Button Style="{StaticResource DialogPrimaryButtonStyle}"
                                                 Command="{Binding SaveDictionaryEntryCommand}"
                                                 Margin="0,0,8,0">
                                             Save Entry
                                         </Button>
                                         <Button Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                Command="{Binding AddDictionaryEntryToCustomGlossaryCommand}"
+                                                Margin="0,0,8,0">
+                                            Add Custom Glossy
+                                        </Button>
+                                        <Button Style="{StaticResource DialogSecondaryButtonStyle}"
                                                 Command="{Binding DeleteDictionaryEntryCommand}">
                                             Delete
                                         </Button>
                                     </StackPanel>
+                                    <Border Background="{StaticResource ShellMenuSurfaceBrush}"
+                                            BorderBrush="{StaticResource ShellBorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                            Padding="12"
+                                            Margin="0,0,0,16">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,12">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="AI Glossary Builder"
+                                                           Foreground="{StaticResource ShellTextBrush}"
+                                                           FontWeight="SemiBold"
+                                                           VerticalAlignment="Center" />
+                                                <Button Grid.Column="1"
+                                                        Style="{StaticResource DialogPrimaryButtonStyle}"
+                                                        Command="{Binding RunAiGlossaryBuilderCommand}"
+                                                        Margin="0,0,8,0">
+                                                    Start
+                                                </Button>
+                                                <Button Grid.Column="2"
+                                                        Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                        Command="{Binding SuggestGlossarySuggestionsCommand}"
+                                                        Margin="0,0,8,0">
+                                                    Suggest
+                                                </Button>
+                                                <Button Grid.Column="3"
+                                                        Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                        Command="{Binding RetryGlossarySuggestionsCommand}"
+                                                        Margin="0,0,8,0">
+                                                    Retry
+                                                </Button>
+                                                <Button Grid.Column="4"
+                                                        Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                        Command="{Binding ApproveGlossarySuggestionsCommand}"
+                                                        Margin="0,0,8,0">
+                                                    Approve
+                                                </Button>
+                                                <Button Grid.Column="5"
+                                                        Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                        Command="{Binding IgnoreGlossarySuggestionsCommand}"
+                                                        Margin="0,0,8,0">
+                                                    Ignore
+                                                </Button>
+                                                <Button Grid.Column="6"
+                                                        Style="{StaticResource DialogPrimaryButtonStyle}"
+                                                        Command="{Binding AddApprovedGlossarySuggestionsCommand}"
+                                                        Margin="0,0,8,0">
+                                                    Add Dictionary
+                                                </Button>
+                                                <Button Grid.Column="7"
+                                                        Style="{StaticResource DialogPrimaryButtonStyle}"
+                                                        Command="{Binding AddApprovedGlossarySuggestionsToCustomCommand}"
+                                                        Margin="0,0,8,0">
+                                                    Add Custom
+                                                </Button>
+                                                <Button Grid.Column="8"
+                                                        Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                        Command="{Binding DeleteSelectedGlossarySuggestionsCommand}"
+                                                        Margin="0,0,8,0">
+                                                    Delete
+                                                </Button>
+                                                <Button Grid.Column="9"
+                                                        Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                        Command="{Binding ClearGlossarySuggestionsCommand}">
+                                                    Clear
+                                                </Button>
+                                            </Grid>
+                                            <Grid Margin="0,0,0,10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="90" />
+                                                    <ColumnDefinition Width="110" />
+                                                    <ColumnDefinition Width="90" />
+                                                    <ColumnDefinition Width="110" />
+                                                    <ColumnDefinition Width="70" />
+                                                    <ColumnDefinition Width="110" />
+                                                    <ColumnDefinition Width="80" />
+                                                    <ColumnDefinition Width="240" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Min occ." Foreground="{StaticResource ShellMutedTextBrush}" VerticalAlignment="Center" />
+                                                <TextBox Grid.Column="1"
+                                                         Style="{StaticResource DialogTextBoxStyle}"
+                                                         Text="{Binding GlossaryBuilderMinOccurrences, UpdateSourceTrigger=LostFocus}"
+                                                         Margin="0,0,10,0" />
+                                                <TextBlock Grid.Column="2" Text="Max cand." Foreground="{StaticResource ShellMutedTextBrush}" VerticalAlignment="Center" />
+                                                <TextBox Grid.Column="3"
+                                                         Style="{StaticResource DialogTextBoxStyle}"
+                                                         Text="{Binding GlossaryBuilderMaxCandidates, UpdateSourceTrigger=LostFocus}"
+                                                         Margin="0,0,10,0" />
+                                                <TextBlock Grid.Column="4" Text="Batch" Foreground="{StaticResource ShellMutedTextBrush}" VerticalAlignment="Center" />
+                                                <TextBox Grid.Column="5"
+                                                         Style="{StaticResource DialogTextBoxStyle}"
+                                                         Text="{Binding GlossaryBuilderBatchSize, UpdateSourceTrigger=LostFocus}"
+                                                         Margin="0,0,10,0" />
+                                                <TextBlock Grid.Column="6" Text="Provider" Foreground="{StaticResource ShellMutedTextBrush}" VerticalAlignment="Center" />
+                                                <ComboBox Grid.Column="7"
+                                                          Style="{StaticResource DialogComboBoxStyle}"
+                                                          ItemsSource="{Binding ProviderProfiles}"
+                                                          SelectedItem="{Binding SelectedGlossaryProviderProfile}"
+                                                          DisplayMemberPath="DisplayName"
+                                                          Margin="0,0,10,0" />
+                                                <CheckBox Grid.Column="8"
+                                                          IsChecked="{Binding GlossaryBuilderUseAiClassification}"
+                                                          Foreground="{StaticResource ShellTextBrush}"
+                                                          VerticalAlignment="Center"
+                                                          Margin="0,0,10,0">
+                                                    <TextBlock Text="AI classify" />
+                                                </CheckBox>
+                                                <TextBlock Grid.Column="9"
+                                                           Text="{Binding GlossaryBuilderStatus}"
+                                                           Foreground="{StaticResource ShellMutedTextBrush}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Center" />
+                                            </Grid>
+                                            <TextBlock Text="Custom Glossy Manager"
+                                                       Foreground="{StaticResource ShellTextBrush}"
+                                                       FontWeight="SemiBold"
+                                                       Margin="0,0,0,8" />
+                                            <Grid Margin="0,0,0,10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="120" />
+                                                    <ColumnDefinition Width="220" />
+                                                    <ColumnDefinition Width="160" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Custom glossy" Foreground="{StaticResource ShellMutedTextBrush}" VerticalAlignment="Center" />
+                                                <TextBox Grid.Column="1"
+                                                         Style="{StaticResource DialogTextBoxStyle}"
+                                                         Text="{Binding CustomGlossaryName, UpdateSourceTrigger=PropertyChanged}"
+                                                         ToolTip="New or selected custom glossary name"
+                                                         Margin="0,0,10,0" />
+                                                <ComboBox Grid.Column="2"
+                                                          Style="{StaticResource DialogComboBoxStyle}"
+                                                          ItemsSource="{Binding CustomGlossaries}"
+                                                          SelectedItem="{Binding SelectedCustomGlossary}"
+                                                          DisplayMemberPath="DisplayName"
+                                                          Margin="0,0,10,0" />
+                                                <Button Grid.Column="3"
+                                                        Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                        Command="{Binding CreateCustomGlossaryCommand}"
+                                                        Margin="0,0,8,0">
+                                                    New
+                                                </Button>
+                                                <Button Grid.Column="4"
+                                                        Style="{StaticResource DialogPrimaryButtonStyle}"
+                                                        Command="{Binding SaveSelectedCustomGlossaryCommand}"
+                                                        Margin="0,0,8,0">
+                                                    Save
+                                                </Button>
+                                                <Button Grid.Column="5"
+                                                        Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                        Command="{Binding AddCustomGlossaryEntryCommand}"
+                                                        Margin="0,0,8,0">
+                                                    Add Row
+                                                </Button>
+                                                <Button Grid.Column="6"
+                                                        Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                        Command="{Binding DeleteSelectedCustomGlossaryEntriesCommand}"
+                                                        Margin="0,0,8,0">
+                                                    Delete Row
+                                                </Button>
+                                                <Button Grid.Column="7"
+                                                        Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                        Command="{Binding DeleteSelectedCustomGlossaryCommand}"
+                                                        Margin="0,0,10,0">
+                                                    Delete Glossy
+                                                </Button>
+                                            </Grid>
+                                            <Grid Margin="0,0,0,8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="44" />
+                                                    <ColumnDefinition Width="180" />
+                                                    <ColumnDefinition Width="220" />
+                                                    <ColumnDefinition Width="140" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="1" Text="Raw" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="2" Text="Target" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="3" Text="Tag" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                            </Grid>
+                                            <ScrollViewer MaxHeight="150"
+                                                          VerticalScrollBarVisibility="Auto"
+                                                          Margin="0,0,0,12">
+                                                <ItemsControl ItemsSource="{Binding CustomGlossaryEntries}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Grid Margin="0,0,0,8">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="44" />
+                                                                    <ColumnDefinition Width="180" />
+                                                                    <ColumnDefinition Width="220" />
+                                                                    <ColumnDefinition Width="140" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Center" />
+                                                                <TextBox Grid.Column="1"
+                                                                         Style="{StaticResource DialogTextBoxStyle}"
+                                                                         Text="{Binding RawText, UpdateSourceTrigger=PropertyChanged}"
+                                                                         Margin="0,0,8,0" />
+                                                                <TextBox Grid.Column="2"
+                                                                         Style="{StaticResource DialogTextBoxStyle}"
+                                                                         Text="{Binding TargetText, UpdateSourceTrigger=PropertyChanged}"
+                                                                         Margin="0,0,8,0" />
+                                                                <TextBox Grid.Column="3"
+                                                                         Style="{StaticResource DialogTextBoxStyle}"
+                                                                         Text="{Binding Tag, UpdateSourceTrigger=PropertyChanged}"
+                                                                         Margin="0,0,8,0" />
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </ScrollViewer>
+                                            <TextBlock Text="AI Suggestions"
+                                                       Foreground="{StaticResource ShellTextBrush}"
+                                                       FontWeight="SemiBold"
+                                                       Margin="0,0,0,8" />
+                                            <Grid Margin="0,0,0,8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="44" />
+                                                    <ColumnDefinition Width="120" />
+                                                    <ColumnDefinition Width="90" />
+                                                    <ColumnDefinition Width="120" />
+                                                    <ColumnDefinition Width="130" />
+                                                    <ColumnDefinition Width="110" />
+                                                    <ColumnDefinition Width="120" />
+                                                    <ColumnDefinition Width="90" />
+                                                    <ColumnDefinition Width="90" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <CheckBox IsChecked="{Binding SelectAllGlossarySuggestions}"
+                                                          ToolTip="Select all suggestions"
+                                                          VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="Source" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="2" Text="Count" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="3" Text="Type" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="4" Text="Target" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="5" Text="Tag" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="6" Text="Strategy" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="7" Text="Status" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="8" Text="Conf." Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                <TextBlock Grid.Column="9" Text="Note" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                            </Grid>
+                                            <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
+                                                <ItemsControl ItemsSource="{Binding GlossarySuggestions}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Grid Margin="0,0,0,8">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="44" />
+                                                                    <ColumnDefinition Width="120" />
+                                                                    <ColumnDefinition Width="90" />
+                                                                    <ColumnDefinition Width="120" />
+                                                                    <ColumnDefinition Width="130" />
+                                                                    <ColumnDefinition Width="110" />
+                                                                    <ColumnDefinition Width="120" />
+                                                                    <ColumnDefinition Width="90" />
+                                                                    <ColumnDefinition Width="90" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Center" />
+                                                                <TextBlock Grid.Column="1" Text="{Binding SourceText}" Foreground="{StaticResource ShellTextBrush}" TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Grid.Column="2" Text="{Binding OccurrenceCount}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                                <TextBox Grid.Column="3" Style="{StaticResource DialogTextBoxStyle}" Text="{Binding Type, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" />
+                                                                <TextBox Grid.Column="4" Style="{StaticResource DialogTextBoxStyle}" Text="{Binding TargetText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" />
+                                                                <TextBox Grid.Column="5" Style="{StaticResource DialogTextBoxStyle}" Text="{Binding Tag, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" />
+                                                                <TextBox Grid.Column="6" Style="{StaticResource DialogTextBoxStyle}" Text="{Binding Strategy, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" />
+                                                                <TextBlock Grid.Column="7" Text="{Binding Status}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                                <TextBlock Grid.Column="8" Text="{Binding Confidence}" Foreground="{StaticResource ShellMutedTextBrush}" />
+                                                                <TextBox Grid.Column="9" Style="{StaticResource DialogTextBoxStyle}" Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" />
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </ScrollViewer>
+                                        </StackPanel>
+                                    </Border>
                                     <Grid Margin="0,0,0,8">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="140" />
@@ -1502,6 +2199,20 @@
                                                          Style="{StaticResource DialogTextBoxStyle}"
                                                          Text="{Binding ReviewPatchSegment, UpdateSourceTrigger=PropertyChanged}" />
                                             </Grid>
+                                            <Grid Margin="0,0,0,8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="90" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="AI model"
+                                                           Foreground="{StaticResource ShellMutedTextBrush}"
+                                                           VerticalAlignment="Center" />
+                                                <ComboBox Grid.Column="1"
+                                                          Style="{StaticResource DialogComboBoxStyle}"
+                                                          ItemsSource="{Binding ProviderProfiles}"
+                                                          SelectedItem="{Binding SelectedAiReviewProviderProfile}"
+                                                          DisplayMemberPath="DisplayName" />
+                                            </Grid>
                                             <StackPanel Orientation="Horizontal">
                                                 <Button Style="{StaticResource DialogPrimaryButtonStyle}"
                                                         Command="{Binding GenerateAiReviewPatchesCommand}"
@@ -1528,14 +2239,24 @@
                                                         Margin="0,0,8,0">
                                                     Accept
                                                 </Button>
+                                                <Button Style="{StaticResource DialogPrimaryButtonStyle}"
+                                                        Command="{Binding AcceptAllReviewPatchesCommand}"
+                                                        Margin="0,0,8,0">
+                                                    Apply All
+                                                </Button>
                                                 <Button Style="{StaticResource DialogSecondaryButtonStyle}"
-                                                        Command="{Binding RejectReviewPatchCommand}">
+                                                        Command="{Binding RejectReviewPatchCommand}"
+                                                        Margin="0,0,8,0">
                                                     Reject
                                                 </Button>
                                                 <Button Style="{StaticResource DialogSecondaryButtonStyle}"
                                                         Command="{Binding DeleteReviewPatchCommand}"
-                                                        Margin="8,0,0,0">
+                                                        Margin="0,0,8,0">
                                                     Delete
+                                                </Button>
+                                                <Button Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                        Command="{Binding ClearReviewPatchesCommand}">
+                                                    Clear All
                                                 </Button>
                                             </StackPanel>
                                             <TextBlock Text="{Binding AiReviewStatus}"
@@ -1693,11 +2414,25 @@
                                     Margin="0,0,0,16"
                                     Visibility="{Binding ExportVisibility}">
                                 <StackPanel>
-                                    <TextBlock Text="TXT Export"
+                                    <TextBlock Text="Export"
                                                Foreground="{StaticResource ShellTextBrush}"
                                                FontSize="16"
                                                FontWeight="SemiBold"
                                                Margin="0,0,0,14" />
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="170" />
+                                            <ColumnDefinition Width="220" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Format"
+                                                   Foreground="{StaticResource ShellMutedTextBrush}"
+                                                   VerticalAlignment="Center" />
+                                        <ComboBox Grid.Column="1"
+                                                  Style="{StaticResource DialogComboBoxStyle}"
+                                                  ItemsSource="{Binding ExportFormats}"
+                                                  SelectedItem="{Binding SelectedExportFormat}" />
+                                    </Grid>
                                     <Grid Margin="0,0,0,12">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="170" />
@@ -1736,7 +2471,8 @@
                                                          IsChecked="{Binding ExportAllTranslated}" />
                                         </StackPanel>
                                     </Grid>
-                                    <Grid Margin="0,0,0,16">
+                                    <Grid Margin="0,0,0,16"
+                                          Visibility="{Binding TextExportOptionsVisibility}">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="170" />
                                             <ColumnDefinition Width="*" />
@@ -1755,28 +2491,134 @@
                                                       IsChecked="{Binding ExportMergedNovel}" />
                                         </StackPanel>
                                     </Grid>
-                                    <Grid Margin="0,0,0,14">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="170" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="EPUB"
-                                                   Foreground="{StaticResource ShellMutedTextBrush}"
-                                                   VerticalAlignment="Center" />
-                                        <CheckBox Grid.Column="1"
-                                                  Content="Include valid project cover if available"
-                                                  Foreground="{StaticResource ShellTextBrush}"
-                                                  IsChecked="{Binding ExportEpubIncludeCover}" />
-                                    </Grid>
+                                    <StackPanel Visibility="{Binding EpubExportOptionsVisibility}"
+                                                Margin="0,0,0,16">
+                                        <Grid Margin="0,0,0,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="170" />
+                                                <ColumnDefinition Width="90" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="16" />
+                                                <ColumnDefinition Width="90" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="EPUB metadata"
+                                                       Foreground="{StaticResource ShellMutedTextBrush}"
+                                                       VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1"
+                                                       Text="Tên truyện"
+                                                       Foreground="{StaticResource ShellMutedTextBrush}"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,8,0" />
+                                            <TextBox Grid.Column="2"
+                                                     Style="{StaticResource DialogTextBoxStyle}"
+                                                     Text="{Binding ExportEpubBookTitle, UpdateSourceTrigger=PropertyChanged}"
+                                                     ToolTip="Book title" />
+                                            <TextBlock Grid.Column="4"
+                                                       Text="Tác giả"
+                                                       Foreground="{StaticResource ShellMutedTextBrush}"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,8,0" />
+                                            <TextBox Grid.Column="5"
+                                                     Style="{StaticResource DialogTextBoxStyle}"
+                                                     Text="{Binding ExportEpubAuthor, UpdateSourceTrigger=PropertyChanged}"
+                                                     ToolTip="Author" />
+                                        </Grid>
+                                        <Grid Margin="170,0,0,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="90" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="16" />
+                                                <ColumnDefinition Width="90" />
+                                                <ColumnDefinition Width="180" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Dịch giả"
+                                                       Foreground="{StaticResource ShellMutedTextBrush}"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,8,0" />
+                                            <TextBox Grid.Column="1"
+                                                     Style="{StaticResource DialogTextBoxStyle}"
+                                                     Text="{Binding ExportEpubTranslator, UpdateSourceTrigger=PropertyChanged}"
+                                                     ToolTip="Translator" />
+                                            <TextBlock Grid.Column="3"
+                                                       Text="Ngôn ngữ"
+                                                       Foreground="{StaticResource ShellMutedTextBrush}"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,8,0" />
+                                            <TextBox Grid.Column="4"
+                                                     Style="{StaticResource DialogTextBoxStyle}"
+                                                     Text="{Binding ExportEpubLanguage, UpdateSourceTrigger=PropertyChanged}"
+                                                     ToolTip="Language, for example vi-VN" />
+                                        </Grid>
+                                        <Grid Margin="0,0,0,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="170" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Description"
+                                                       Foreground="{StaticResource ShellMutedTextBrush}"
+                                                       VerticalAlignment="Top"
+                                                       Margin="0,6,0,0" />
+                                            <TextBox Grid.Column="1"
+                                                     Style="{StaticResource DialogTextBoxStyle}"
+                                                     Text="{Binding ExportEpubDescription, UpdateSourceTrigger=PropertyChanged}"
+                                                     MinHeight="54"
+                                                     AcceptsReturn="True"
+                                                     TextWrapping="Wrap"
+                                                     VerticalScrollBarVisibility="Auto" />
+                                        </Grid>
+                                        <Grid Margin="0,0,0,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="170" />
+                                                <ColumnDefinition Width="220" />
+                                                <ColumnDefinition Width="16" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Chapter titles"
+                                                       Foreground="{StaticResource ShellMutedTextBrush}"
+                                                       VerticalAlignment="Center" />
+                                            <ComboBox Grid.Column="1"
+                                                      Style="{StaticResource DialogComboBoxStyle}"
+                                                      ItemsSource="{Binding ExportChapterTitleModes}"
+                                                      SelectedItem="{Binding SelectedExportChapterTitleMode}" />
+                                            <TextBox Grid.Column="3"
+                                                     Style="{StaticResource DialogTextBoxStyle}"
+                                                     Text="{Binding ExportEpubChapterTitlePattern, UpdateSourceTrigger=PropertyChanged}"
+                                                     Visibility="{Binding ExportChapterPatternVisibility}"
+                                                     ToolTip="{}{number}, {number:0000}, {title}, {reviewTitle}" />
+                                        </Grid>
+                                        <Grid Margin="170,0,0,10">
+                                            <CheckBox Content="Remove first line from body when it is used as chapter title"
+                                                      Foreground="{StaticResource ShellTextBrush}"
+                                                      IsChecked="{Binding ExportEpubRemoveFirstLineWhenUsedAsTitle}" />
+                                        </Grid>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="170" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <CheckBox Content="Cover image"
+                                                      Foreground="{StaticResource ShellTextBrush}"
+                                                      IsChecked="{Binding ExportEpubIncludeCover}"
+                                                      VerticalAlignment="Center" />
+                                            <TextBox Grid.Column="1"
+                                                     Style="{StaticResource DialogTextBoxStyle}"
+                                                     Text="{Binding ExportEpubCoverImagePath, UpdateSourceTrigger=PropertyChanged}"
+                                                     Visibility="{Binding ExportCoverPathVisibility}"
+                                                     Margin="0,0,8,0" />
+                                            <Button Grid.Column="2"
+                                                    Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                    Command="{Binding SelectExportCoverImageCommand}"
+                                                    Visibility="{Binding ExportCoverPathVisibility}">
+                                                Browse
+                                            </Button>
+                                        </Grid>
+                                    </StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
                                         <Button Style="{StaticResource DialogPrimaryButtonStyle}"
-                                                Command="{Binding ExportTxtCommand}"
-                                                Margin="0,0,8,0">
-                                            Export TXT
-                                        </Button>
-                                        <Button Style="{StaticResource DialogPrimaryButtonStyle}"
-                                                Command="{Binding ExportEpubCommand}">
-                                            Export EPUB
+                                                Command="{Binding ExportCommand}">
+                                            Export
                                         </Button>
                                     </StackPanel>
                                     <Border Background="{StaticResource ShellMenuSurfaceBrush}"

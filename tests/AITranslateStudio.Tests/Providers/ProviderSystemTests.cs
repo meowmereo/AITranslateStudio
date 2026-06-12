@@ -27,7 +27,7 @@ public sealed class ProviderSystemTests
         registry.GetProviders().Should().Contain(descriptor => descriptor.ProviderId == "openai" && descriptor.Category == ProviderCategory.Ai && !descriptor.IsSimulation);
         registry.GetProviders().Should().Contain(descriptor => descriptor.ProviderId == "gemini" && descriptor.Category == ProviderCategory.Ai && !descriptor.IsSimulation);
         registry.GetProviders().Should().Contain(descriptor => descriptor.ProviderId == "baidu" && descriptor.Category == ProviderCategory.MachineTranslation && !descriptor.IsSimulation);
-        registry.GetProviders().Should().Contain(descriptor => descriptor.ProviderId == "mock.ai" && descriptor.IsSimulation);
+        registry.GetProviders().Should().NotContain(descriptor => descriptor.ProviderId == "mock.ai");
     }
 
     [Fact]
@@ -97,26 +97,6 @@ public sealed class ProviderSystemTests
     }
 
     [Fact]
-    public async Task MockProvider_Should_RemainAvailableForSimulation()
-    {
-        var services = new ServiceCollection()
-            .AddApplicationServices()
-            .AddProviderServices();
-
-        using var provider = services.BuildServiceProvider();
-        var resolver = provider.GetRequiredService<IProviderResolver>();
-        var mock = resolver.Resolve(new ProviderProfile { ProviderId = "mock.ai", ModelId = "simulation-model" });
-
-        var response = await mock.TranslateAsync(new TranslationProviderRequest
-        {
-            SourceText = "hello",
-            Profile = new ProviderProfile { ProviderId = "mock.ai", ModelId = "simulation-model" }
-        });
-
-        response.TranslatedText.Should().Be("[mock:simulation-model] hello");
-    }
-
-    [Fact]
     public async Task OpenAiCompatibleProvider_Should_PostChatCompletionAndParseResponse()
     {
         var handler = new CapturingHandler("""{"choices":[{"message":{"content":"Xin chào"}}],"usage":{"prompt_tokens":10,"completion_tokens":3}}""");
@@ -142,6 +122,32 @@ public sealed class ProviderSystemTests
         handler.Authorization.Should().Be("Bearer test-key");
         handler.RequestBody.Should().Contain("\"model\":\"real-model\"");
         handler.RequestBody.Should().Contain("\"content\":\"Translate.\"");
+    }
+
+    [Fact]
+    public async Task OpenAiCompatibleProvider_Should_RunLocalProfileWithoutApiKey()
+    {
+        var handler = new CapturingHandler("""{"choices":[{"message":{"content":"Xin chào local"}}]}""");
+        var services = new ServiceCollection()
+            .AddSingleton<IProviderSecretProtector, ThrowOnEmptySecretProtector>()
+            .BuildServiceProvider();
+        var provider = new OpenAiCompatibleTranslationProvider(new FakeHttpClientFactory(new HttpClient(handler)), services);
+
+        var response = await provider.TranslateAsync(new TranslationProviderRequest
+        {
+            SourceText = "hello",
+            Prompt = "Translate.",
+            Profile = new ProviderProfile
+            {
+                ProviderId = OpenAiCompatibleTranslationProvider.Id,
+                ModelId = "local-model",
+                SettingsJson = """{"baseUrl":"http://localhost:11434/v1","apiKeyRequired":false}"""
+            }
+        });
+
+        response.TranslatedText.Should().Be("Xin chào local");
+        handler.RequestUri!.ToString().Should().Be("http://localhost:11434/v1/chat/completions");
+        handler.Authorization.Should().BeEmpty();
     }
 
     [Fact]
@@ -307,6 +313,24 @@ public sealed class ProviderSystemTests
         public HttpClient CreateClient(string name)
         {
             return _client;
+        }
+    }
+
+    private sealed class ThrowOnEmptySecretProtector : IProviderSecretProtector
+    {
+        public string Protect(string secret)
+        {
+            return secret;
+        }
+
+        public string Unprotect(string protectedSecret)
+        {
+            if (string.IsNullOrWhiteSpace(protectedSecret))
+            {
+                throw new ArgumentException("Protected secret cannot be empty.", nameof(protectedSecret));
+            }
+
+            return protectedSecret;
         }
     }
 

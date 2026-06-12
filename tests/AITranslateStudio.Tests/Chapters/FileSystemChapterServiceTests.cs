@@ -126,6 +126,29 @@ public sealed class FileSystemChapterServiceTests
     }
 
     [Fact]
+    public async Task SplitMergedChapterByPatternAsync_Should_CreateSeparateChapterFilesFromCustomHeadingPattern()
+    {
+        var root = CreateProjectRoot();
+        var sourcePath = Path.Combine(root, "source", "chapters", "0001.txt");
+        await File.WriteAllTextAsync(sourcePath, "第1集 风起\nA\n第2集 云涌\nB");
+
+        try
+        {
+            var service = new FileSystemChapterService();
+
+            var result = await service.SplitMergedChapterByPatternAsync(CreateWorkspace(root), sourcePath, "^第\\s*\\d+\\s*集");
+
+            result.CreatedChapters.Select(chapter => chapter.ChapterNumber).Should().Equal(1, 2);
+            File.Exists(result.OriginalFilePath).Should().BeTrue();
+            (await File.ReadAllTextAsync(Path.Combine(root, "source", "chapters", "0002.txt"))).Should().Contain("第2集");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task RenameChapterAsync_Should_UpdateFirstMeaningfulLine()
     {
         var root = CreateProjectRoot();

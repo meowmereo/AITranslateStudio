@@ -11,7 +11,7 @@ internal sealed class NavigationService : INavigationService
             new("Dashboard", "Project overview.", "Open, inspect, and manage the active translation project.", "ViewDashboardOutline"),
             new("Projects", "Project management.", "Create, open, save, and switch recent project folders.", "FolderMultipleOutline"),
             new("Import", "Import source files into the current project.", "Open a project, then import TXT, Markdown, DOCX, EPUB, ZIP, or 7Z source material.", "FileImportOutline"),
-            new("Chapters", "Chapter management.", "Review detected chapters, rename, renumber, split, and create segment plans.", "BookOpenPageVariantOutline"),
+            new("Chapters", "Chapter management.", "Review detected chapters, rename, renumber, and split merged source files.", "BookOpenPageVariantOutline"),
             new("Providers", "Provider profiles and connection checks.", "Configure real API-compatible provider profiles and protected keys.", "CloudCogOutline"),
             new("Dictionary", "Terminology management.", "Edit project dictionary entries and preview name locks.", "BookAlphabet"),
             new("Jobs", "Translation queue.", "Create and run sequential translation jobs.", "ProgressClock"),

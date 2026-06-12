@@ -28,6 +28,8 @@ public interface IProjectDialogService
 
     string? ShowSelectExportFolderDialog();
 
+    string? ShowOpenCoverImageDialog();
+
     string? ShowTextInput(string title, string label, string initialValue, bool isMultiline = false);
 
     void ShowError(string message, string title = "AI Translate Studio");

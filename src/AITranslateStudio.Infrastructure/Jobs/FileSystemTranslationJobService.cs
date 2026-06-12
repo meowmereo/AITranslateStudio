@@ -1,19 +1,25 @@
 using AITranslateStudio.Application.Jobs;
+using AITranslateStudio.Application.PreTranslation;
 using AITranslateStudio.Application.Projects;
 using AITranslateStudio.Application.Segments;
 using AITranslateStudio.Application.Translation;
+using AITranslateStudio.Core.Glossary;
 using AITranslateStudio.Core.Jobs;
 using AITranslateStudio.Core.Prompts;
 using AITranslateStudio.Core.Providers;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Serialization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace AITranslateStudio.Infrastructure.Jobs;
 
-public sealed class FileSystemTranslationJobService : ITranslationJobService
+public sealed partial class FileSystemTranslationJobService : ITranslationJobService
 {
     private const int MaxRetries = 3;
+
+    private static readonly SegmentSettings DefaultTranslationSegmentSettings = new();
+    private static readonly JobExecutionOptions DefaultExecutionOptions = new();
 
     private static readonly JsonSerializerSettings JsonSettings = new()
     {
@@ -23,21 +29,44 @@ public sealed class FileSystemTranslationJobService : ITranslationJobService
 
     private readonly ISegmentService _segmentService;
     private readonly ITranslationPipeline _translationPipeline;
+    private readonly ICustomGlossaryStore _customGlossaryStore;
 
     public FileSystemTranslationJobService(
         ISegmentService segmentService,
-        ITranslationPipeline translationPipeline)
+        ITranslationPipeline translationPipeline,
+        ICustomGlossaryStore customGlossaryStore)
     {
         _segmentService = segmentService;
         _translationPipeline = translationPipeline;
+        _customGlossaryStore = customGlossaryStore;
     }
 
     public async Task<TranslationJob> CreateTranslateJobAsync(ProjectWorkspace workspace, string chapterSourceFilePath, ProviderProfile providerProfile, PromptProfile promptProfile, CancellationToken cancellationToken = default)
     {
-        return await CreateTranslateJobAsync(workspace, [chapterSourceFilePath], providerProfile, promptProfile, cancellationToken).ConfigureAwait(false);
+        return await CreateTranslateJobAsync(workspace, [chapterSourceFilePath], providerProfile, promptProfile, DefaultTranslationSegmentSettings, DefaultExecutionOptions, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<TranslationJob> CreateTranslateJobAsync(ProjectWorkspace workspace, string chapterSourceFilePath, ProviderProfile providerProfile, PromptProfile promptProfile, SegmentSettings segmentSettings, CancellationToken cancellationToken = default)
+    {
+        return await CreateTranslateJobAsync(workspace, [chapterSourceFilePath], providerProfile, promptProfile, segmentSettings, DefaultExecutionOptions, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<TranslationJob> CreateTranslateJobAsync(ProjectWorkspace workspace, string chapterSourceFilePath, ProviderProfile providerProfile, PromptProfile promptProfile, SegmentSettings segmentSettings, JobExecutionOptions executionOptions, CancellationToken cancellationToken = default)
+    {
+        return await CreateTranslateJobAsync(workspace, [chapterSourceFilePath], providerProfile, promptProfile, segmentSettings, executionOptions, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<TranslationJob> CreateTranslateJobAsync(ProjectWorkspace workspace, IReadOnlyList<string> chapterSourceFilePaths, ProviderProfile providerProfile, PromptProfile promptProfile, CancellationToken cancellationToken = default)
+    {
+        return await CreateTranslateJobAsync(workspace, chapterSourceFilePaths, providerProfile, promptProfile, DefaultTranslationSegmentSettings, DefaultExecutionOptions, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<TranslationJob> CreateTranslateJobAsync(ProjectWorkspace workspace, IReadOnlyList<string> chapterSourceFilePaths, ProviderProfile providerProfile, PromptProfile promptProfile, SegmentSettings segmentSettings, CancellationToken cancellationToken = default)
+    {
+        return await CreateTranslateJobAsync(workspace, chapterSourceFilePaths, providerProfile, promptProfile, segmentSettings, DefaultExecutionOptions, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<TranslationJob> CreateTranslateJobAsync(ProjectWorkspace workspace, IReadOnlyList<string> chapterSourceFilePaths, ProviderProfile providerProfile, PromptProfile promptProfile, SegmentSettings segmentSettings, JobExecutionOptions executionOptions, CancellationToken cancellationToken = default)
     {
         if (chapterSourceFilePaths.Count == 0)
         {
@@ -59,8 +88,7 @@ public sealed class FileSystemTranslationJobService : ITranslationJobService
         var items = new List<TranslationJobItem>();
         foreach (var chapterPath in distinctChapterPaths)
         {
-            var segmentPlan = await _segmentService.LoadPlanAsync(workspace, chapterPath, cancellationToken).ConfigureAwait(false)
-                ?? throw new InvalidOperationException($"Create a current segment plan before creating a translate job for {Path.GetFileName(chapterPath)}.");
+            var segmentPlan = await EnsureSegmentPlanAsync(workspace, chapterPath, segmentSettings, cancellationToken).ConfigureAwait(false);
 
             items.AddRange(segmentPlan.Segments.Select(segment => new TranslationJobItem
             {
@@ -78,11 +106,27 @@ public sealed class FileSystemTranslationJobService : ITranslationJobService
             ChapterSourceFilePaths = distinctChapterPaths,
             ProviderProfile = providerProfile,
             PromptProfile = promptProfile,
+            ExecutionOptions = NormalizeExecutionOptions(executionOptions),
+            SegmentTargetTokens = segmentSettings.TargetTokens,
+            SegmentMaximumTokens = segmentSettings.MaximumTokens,
+            SegmentIncludeOverlapContext = segmentSettings.IncludeOverlapContext,
+            SegmentOverlapTokenLimit = segmentSettings.OverlapTokenLimit,
             Items = items
         };
 
         await SaveJobAsync(workspace, job, cancellationToken).ConfigureAwait(false);
         return job;
+    }
+
+    private async Task<SegmentPlan> EnsureSegmentPlanAsync(ProjectWorkspace workspace, string chapterPath, SegmentSettings segmentSettings, CancellationToken cancellationToken)
+    {
+        var currentPlan = await _segmentService.LoadPlanAsync(workspace, chapterPath, cancellationToken).ConfigureAwait(false);
+        if (currentPlan is not null && currentPlan.Settings == segmentSettings)
+        {
+            return currentPlan;
+        }
+
+        return await _segmentService.CreatePlanAsync(workspace, chapterPath, segmentSettings, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<TranslationJob?> LoadJobAsync(ProjectWorkspace workspace, Guid jobId, CancellationToken cancellationToken = default)
@@ -134,8 +178,11 @@ public sealed class FileSystemTranslationJobService : ITranslationJobService
             return job;
         }
 
+        job = await EnsureJobItemsAsync(workspace, job, cancellationToken).ConfigureAwait(false);
         job = job with { Status = TranslationJobStatus.Running, UpdatedAtUtc = DateTimeOffset.UtcNow };
         await SaveJobAsync(workspace, job, cancellationToken).ConfigureAwait(false);
+
+        var rateLimiter = new JobRateLimiter(NormalizeExecutionOptions(job.ExecutionOptions));
 
         foreach (var item in job.Items.OrderBy(item => ResolveItemChapterPath(job, item), StringComparer.OrdinalIgnoreCase).ThenBy(item => item.SegmentIndex))
         {
@@ -160,6 +207,7 @@ public sealed class FileSystemTranslationJobService : ITranslationJobService
                 continue;
             }
 
+            await rateLimiter.WaitAsync(EstimateTokens(currentItem.SourceText), cancellationToken).ConfigureAwait(false);
             job = await ExecuteItemAsync(workspace, job, currentItem, cancellationToken).ConfigureAwait(false);
         }
 
@@ -175,6 +223,78 @@ public sealed class FileSystemTranslationJobService : ITranslationJobService
         };
         await SaveJobAsync(workspace, job, cancellationToken).ConfigureAwait(false);
         return job;
+    }
+
+    private async Task<TranslationJob> EnsureJobItemsAsync(ProjectWorkspace workspace, TranslationJob job, CancellationToken cancellationToken)
+    {
+        if (job.Items.Count > 0)
+        {
+            return job;
+        }
+
+        var chapterPaths = ResolveJobChapterPaths(job);
+        if (chapterPaths.Count == 0)
+        {
+            throw new InvalidOperationException("Translation job does not contain any chapter source file.");
+        }
+
+        var items = new List<TranslationJobItem>();
+        var segmentSettings = CreateSegmentSettings(job);
+        foreach (var chapterPath in chapterPaths)
+        {
+            var segmentPlan = await EnsureSegmentPlanAsync(workspace, chapterPath, segmentSettings, cancellationToken).ConfigureAwait(false);
+            items.AddRange(segmentPlan.Segments.Select(segment => new TranslationJobItem
+            {
+                ChapterSourceFilePath = chapterPath,
+                SegmentIndex = segment.SegmentIndex,
+                SourceText = segment.SourceText
+            }));
+        }
+
+        if (items.Count == 0)
+        {
+            throw new InvalidOperationException("Translation job could not generate segment items from the selected chapter(s).");
+        }
+
+        job = job with
+        {
+            ChapterSourceFilePath = string.IsNullOrWhiteSpace(job.ChapterSourceFilePath) ? chapterPaths[0] : job.ChapterSourceFilePath,
+            ChapterSourceFilePaths = job.ChapterSourceFilePaths.Count == 0 ? chapterPaths : job.ChapterSourceFilePaths,
+            Items = items,
+            UpdatedAtUtc = DateTimeOffset.UtcNow
+        };
+        await AppendJobLogAsync(workspace, job.Id, $"Generated {items.Count} segment item(s) automatically before running job.", cancellationToken).ConfigureAwait(false);
+        await SaveJobAsync(workspace, job, cancellationToken).ConfigureAwait(false);
+        return job;
+    }
+
+    private static IReadOnlyList<string> ResolveJobChapterPaths(TranslationJob job)
+    {
+        var chapterPaths = job.ChapterSourceFilePaths
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Select(Path.GetFullPath)
+            .ToList();
+
+        if (chapterPaths.Count == 0 && !string.IsNullOrWhiteSpace(job.ChapterSourceFilePath))
+        {
+            chapterPaths.Add(Path.GetFullPath(job.ChapterSourceFilePath));
+        }
+
+        return chapterPaths
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static SegmentSettings CreateSegmentSettings(TranslationJob job)
+    {
+        return new SegmentSettings
+        {
+            TargetTokens = job.SegmentTargetTokens,
+            MaximumTokens = job.SegmentMaximumTokens,
+            IncludeOverlapContext = job.SegmentIncludeOverlapContext,
+            OverlapTokenLimit = job.SegmentOverlapTokenLimit
+        };
     }
 
     public async Task<TranslationJob> PauseJobAsync(ProjectWorkspace workspace, Guid jobId, CancellationToken cancellationToken = default)
@@ -244,54 +364,82 @@ public sealed class FileSystemTranslationJobService : ITranslationJobService
         };
         await SaveJobAsync(workspace, job, cancellationToken).ConfigureAwait(false);
 
-        try
-        {
-            var result = await _translationPipeline.TranslateSegmentAsync(new TranslationPipelineRequest
-            {
-                Workspace = workspace,
-                SourceText = item.SourceText,
-                ProviderProfile = job.ProviderProfile,
-                PromptProfile = job.PromptProfile
-            }, cancellationToken).ConfigureAwait(false);
+        var executionOptions = NormalizeExecutionOptions(job.ExecutionOptions);
+        Exception? lastException = null;
 
-            if (string.IsNullOrWhiteSpace(result.TranslatedText))
+        for (var attempt = 1; attempt <= executionOptions.RetryCount; attempt++)
+        {
+            try
             {
-                throw new InvalidOperationException("Translation pipeline returned empty translated text.");
+                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeoutCts.CancelAfter(TimeSpan.FromSeconds(executionOptions.TimeoutSeconds));
+
+                var glossary = await LoadPreTranslationGlossaryAsync(workspace, executionOptions, timeoutCts.Token).ConfigureAwait(false);
+                var preTranslated = ApplyPreTranslationGlossary(item.SourceText, glossary, executionOptions);
+                var result = await _translationPipeline.TranslateSegmentAsync(new TranslationPipelineRequest
+                {
+                    Workspace = workspace,
+                    SourceText = preTranslated.Text,
+                    ProviderProfile = job.ProviderProfile,
+                    PromptProfile = job.PromptProfile
+                }, timeoutCts.Token).ConfigureAwait(false);
+
+                var translatedText = RestorePreTranslationGlossary(result.TranslatedText, preTranslated, executionOptions);
+                if (string.IsNullOrWhiteSpace(translatedText))
+                {
+                    throw new InvalidOperationException("Translation pipeline returned empty translated text.");
+                }
+
+                var outputPath = await WriteSegmentOutputAsync(workspace, job, item, translatedText, cancellationToken).ConfigureAwait(false);
+                var completedItem = runningItem with
+                {
+                    Status = TranslationJobItemStatus.Completed,
+                    OutputPath = outputPath,
+                    ErrorMessage = null
+                };
+
+                job = ReplaceItem(job, completedItem) with
+                {
+                    UpdatedAtUtc = DateTimeOffset.UtcNow
+                };
+                await SaveJobAsync(workspace, job, cancellationToken).ConfigureAwait(false);
+                return job;
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                lastException = new TimeoutException($"Translation request timed out after {executionOptions.TimeoutSeconds} second(s).");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                lastException = ex;
             }
 
-            var outputPath = await WriteSegmentOutputAsync(workspace, job, item, result.TranslatedText, cancellationToken).ConfigureAwait(false);
-            var completedItem = runningItem with
+            if (attempt < executionOptions.RetryCount)
             {
-                Status = TranslationJobItemStatus.Completed,
-                OutputPath = outputPath,
-                ErrorMessage = null
-            };
-
-            job = ReplaceItem(job, completedItem) with
-            {
-                UpdatedAtUtc = DateTimeOffset.UtcNow
-            };
-            await SaveJobAsync(workspace, job, cancellationToken).ConfigureAwait(false);
-            return job;
+                await AppendJobLogAsync(workspace, job.Id, $"Segment {item.SegmentIndex:0000} attempt {attempt} failed: {lastException?.Message}", cancellationToken).ConfigureAwait(false);
+            }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+
+        if (lastException is not null)
         {
             var failedItem = runningItem with
             {
                 Status = TranslationJobItemStatus.Failed,
                 RetryCount = runningItem.RetryCount + 1,
-                ErrorMessage = ex.Message
+                ErrorMessage = lastException.Message
             };
 
             job = ReplaceItem(job, failedItem) with
             {
-                LastErrorMessage = ex.Message,
+                LastErrorMessage = lastException.Message,
                 UpdatedAtUtc = DateTimeOffset.UtcNow
             };
-            await AppendJobLogAsync(workspace, job.Id, $"Segment {item.SegmentIndex:0000} failed: {ex.Message}", cancellationToken).ConfigureAwait(false);
+            await AppendJobLogAsync(workspace, job.Id, $"Segment {item.SegmentIndex:0000} failed: {lastException.Message}", cancellationToken).ConfigureAwait(false);
             await SaveJobAsync(workspace, job, cancellationToken).ConfigureAwait(false);
             return job;
         }
+
+        return job;
     }
 
     private static TranslationJob ReplaceItem(TranslationJob job, TranslationJobItem item)
@@ -332,6 +480,95 @@ public sealed class FileSystemTranslationJobService : ITranslationJobService
             ?? throw new FileNotFoundException("Translation job was not found.", GetJobPath(workspace, jobId));
     }
 
+    private static JobExecutionOptions NormalizeExecutionOptions(JobExecutionOptions options)
+    {
+        return options with
+        {
+            TimeoutSeconds = Math.Clamp(options.TimeoutSeconds, 1, 3600),
+            RetryCount = Math.Clamp(options.RetryCount, 1, 20),
+            RequestsPerMinute = Math.Max(0, options.RequestsPerMinute),
+            TokensPerMinute = Math.Max(0, options.TokensPerMinute),
+            RequestsPerDay = Math.Max(0, options.RequestsPerDay),
+            SpeedMode = string.IsNullOrWhiteSpace(options.SpeedMode) ? DefaultExecutionOptions.SpeedMode : options.SpeedMode.Trim(),
+            PreTranslationGlossaryId = string.IsNullOrWhiteSpace(options.PreTranslationGlossaryId) ? null : options.PreTranslationGlossaryId.Trim(),
+            PreTranslationGlossaryName = string.IsNullOrWhiteSpace(options.PreTranslationGlossaryName) ? null : options.PreTranslationGlossaryName.Trim()
+        };
+    }
+
+    private async Task<CustomGlossary?> LoadPreTranslationGlossaryAsync(ProjectWorkspace workspace, JobExecutionOptions options, CancellationToken cancellationToken)
+    {
+        if (!options.EnablePreTranslationGlossary || string.IsNullOrWhiteSpace(options.PreTranslationGlossaryId))
+        {
+            return null;
+        }
+
+        return await _customGlossaryStore.LoadAsync(workspace, options.PreTranslationGlossaryId, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static PreTranslatedSegment ApplyPreTranslationGlossary(string sourceText, CustomGlossary? glossary, JobExecutionOptions options)
+    {
+        if (glossary is null || glossary.Entries.Count == 0)
+        {
+            return new PreTranslatedSegment(sourceText, []);
+        }
+
+        var text = sourceText;
+        var replacements = new List<GlossaryReplacement>();
+        foreach (var entry in glossary.Entries
+            .Where(entry => !string.IsNullOrWhiteSpace(entry.RawText))
+            .OrderByDescending(entry => entry.RawText.Length)
+            .ThenBy(entry => entry.RawText, StringComparer.Ordinal))
+        {
+            var replacementText = options.ReplaceGlossaryRawWithTags
+                ? $"<{NormalizePlaceholderTag(entry.Tag)}>"
+                : entry.TargetText;
+            if (string.IsNullOrWhiteSpace(replacementText))
+            {
+                continue;
+            }
+
+            var replaced = ReplaceOrdinal(text, entry.RawText, replacementText);
+            if (string.Equals(replaced, text, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            text = replaced;
+            replacements.Add(new GlossaryReplacement(replacementText, string.IsNullOrWhiteSpace(entry.TargetText) ? entry.RawText : entry.TargetText));
+        }
+
+        return new PreTranslatedSegment(text, replacements);
+    }
+
+    private static string RestorePreTranslationGlossary(string translatedText, PreTranslatedSegment segment, JobExecutionOptions options)
+    {
+        if (!options.ReplaceGlossaryRawWithTags || !options.RestoreGlossaryTagsAfterTranslation || segment.Replacements.Count == 0)
+        {
+            return translatedText;
+        }
+
+        var restored = translatedText;
+        foreach (var replacement in segment.Replacements.DistinctBy(replacement => replacement.Token))
+        {
+            restored = ReplaceOrdinal(restored, replacement.Token, replacement.TargetText);
+        }
+
+        return restored;
+    }
+
+    private static string ReplaceOrdinal(string text, string oldValue, string newValue)
+    {
+        return string.IsNullOrEmpty(oldValue)
+            ? text
+            : text.Replace(oldValue, newValue, StringComparison.Ordinal);
+    }
+
+    private static string NormalizePlaceholderTag(string tag)
+    {
+        var normalized = PlaceholderTagRegex().Replace(tag.Trim(), string.Empty);
+        return string.IsNullOrWhiteSpace(normalized) ? "term" : normalized;
+    }
+
     private static async Task SaveJobAsync(ProjectWorkspace workspace, TranslationJob job, CancellationToken cancellationToken)
     {
         var jobPath = GetJobPath(workspace, job.Id);
@@ -355,5 +592,98 @@ public sealed class FileSystemTranslationJobService : ITranslationJobService
     private static string GetSegmentOutputRoot(ProjectWorkspace workspace, Guid jobId)
     {
         return Path.Combine(workspace.RootPath, "translations", "raw", "segments", jobId.ToString("N"));
+    }
+
+    private static int EstimateTokens(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return 0;
+        }
+
+        var cjkCharacters = text.Count(character => character >= 0x4E00 && character <= 0x9FFF);
+        var wordCount = WordRegex().Matches(text).Count;
+        var remainingCharacters = Math.Max(text.Length - cjkCharacters, 0);
+
+        return Math.Max(cjkCharacters + wordCount + remainingCharacters / 4, 1);
+    }
+
+    [GeneratedRegex("[\\p{L}\\p{N}_]+")]
+    private static partial Regex WordRegex();
+
+    [GeneratedRegex(@"[^A-Za-z0-9_-]")]
+    private static partial Regex PlaceholderTagRegex();
+
+    private sealed record PreTranslatedSegment(string Text, IReadOnlyList<GlossaryReplacement> Replacements);
+
+    private sealed record GlossaryReplacement(string Token, string TargetText);
+
+    private sealed class JobRateLimiter
+    {
+        private readonly JobExecutionOptions _options;
+        private DateTimeOffset _minuteWindowStartUtc = DateTimeOffset.UtcNow;
+        private int _minuteRequests;
+        private int _minuteTokens;
+        private DateTimeOffset _dayWindowStartUtc = DateTimeOffset.UtcNow;
+        private int _dayRequests;
+
+        public JobRateLimiter(JobExecutionOptions options)
+        {
+            _options = options;
+        }
+
+        public async Task WaitAsync(int tokenCount, CancellationToken cancellationToken)
+        {
+            if (!_options.EnableApiRateLimit)
+            {
+                return;
+            }
+
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var now = DateTimeOffset.UtcNow;
+                ResetWindows(now);
+
+                var minuteLimitReached = (_options.RequestsPerMinute > 0 && _minuteRequests + 1 > _options.RequestsPerMinute)
+                    || (_options.TokensPerMinute > 0 && _minuteTokens + tokenCount > _options.TokensPerMinute);
+                var dayLimitReached = _options.RequestsPerDay > 0 && _dayRequests + 1 > _options.RequestsPerDay;
+
+                if (!minuteLimitReached && !dayLimitReached)
+                {
+                    _minuteRequests++;
+                    _minuteTokens += tokenCount;
+                    _dayRequests++;
+                    return;
+                }
+
+                var delayUntil = minuteLimitReached
+                    ? _minuteWindowStartUtc.AddMinutes(1)
+                    : _dayWindowStartUtc.AddDays(1);
+                var delay = delayUntil - now;
+                if (delay < TimeSpan.FromMilliseconds(250))
+                {
+                    delay = TimeSpan.FromMilliseconds(250);
+                }
+
+                await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        private void ResetWindows(DateTimeOffset now)
+        {
+            if (now - _minuteWindowStartUtc >= TimeSpan.FromMinutes(1))
+            {
+                _minuteWindowStartUtc = now;
+                _minuteRequests = 0;
+                _minuteTokens = 0;
+            }
+
+            if (now - _dayWindowStartUtc >= TimeSpan.FromDays(1))
+            {
+                _dayWindowStartUtc = now;
+                _dayRequests = 0;
+            }
+        }
     }
 }

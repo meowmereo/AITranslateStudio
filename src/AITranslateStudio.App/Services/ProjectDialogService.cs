@@ -2,8 +2,6 @@ using AITranslateStudio.App.Dialogs;
 using AITranslateStudio.Application.Projects;
 using AITranslateStudio.Core.Providers;
 using AITranslateStudio.Core.Projects;
-using Microsoft.Win32;
-using System.Windows;
 using Forms = System.Windows.Forms;
 
 namespace AITranslateStudio.App.Services;
@@ -138,12 +136,27 @@ internal sealed class ProjectDialogService : IProjectDialogService
     {
         using var dialog = new Forms.FolderBrowserDialog
         {
-            Description = "Select TXT export folder",
+            Description = "Select export folder",
             UseDescriptionForTitle = true,
             ShowNewFolderButton = true
         };
 
         return dialog.ShowDialog() == Forms.DialogResult.OK ? dialog.SelectedPath : null;
+    }
+
+    public string? ShowOpenCoverImageDialog()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Select EPUB cover image",
+            Filter = "Cover image|*.jpg;*.jpeg;*.png|JPEG image|*.jpg;*.jpeg|PNG image|*.png|All files|*.*",
+            Multiselect = false,
+            CheckFileExists = true
+        };
+
+        return dialog.ShowDialog(System.Windows.Application.Current.MainWindow) == true
+            ? dialog.FileName
+            : null;
     }
 
     public string? ShowTextInput(string title, string label, string initialValue, bool isMultiline = false)

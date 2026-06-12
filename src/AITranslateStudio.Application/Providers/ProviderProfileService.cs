@@ -85,7 +85,36 @@ public sealed class ProviderProfileService : IProviderProfileService
         await _settingsService.SaveAsync(settings with { ProviderProfiles = profiles }, cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<ProviderProfile> SaveApiProfileAsync(string providerId, string name, string modelId, string baseUrl, double? temperature = null, int? maxOutputTokens = null, CancellationToken cancellationToken = default)
+    public async Task<ProviderProfile> DeleteKeyAsync(Guid profileId, Guid keyId, CancellationToken cancellationToken = default)
+    {
+        var settings = await _settingsService.LoadAsync(cancellationToken).ConfigureAwait(false);
+        var profile = settings.ProviderProfiles.FirstOrDefault(existing => existing.Id == profileId)
+            ?? throw new InvalidOperationException("Provider profile was not found.");
+
+        if (profile.KeyPool.All(key => key.Id != keyId))
+        {
+            throw new InvalidOperationException("Provider key was not found.");
+        }
+
+        var updatedProfile = profile with
+        {
+            KeyPool = profile.KeyPool
+                .Where(key => key.Id != keyId)
+                .OrderBy(key => key.Priority)
+                .ThenBy(key => key.DisplayName, StringComparer.OrdinalIgnoreCase)
+                .ToList()
+        };
+
+        await SaveProfileAsync(updatedProfile, cancellationToken).ConfigureAwait(false);
+        return updatedProfile;
+    }
+
+    public async Task<ProviderProfile> SaveApiProfileAsync(string providerId, string name, string modelId, string baseUrl, double? temperature = null, int? maxOutputTokens = null, bool apiKeyRequired = true, CancellationToken cancellationToken = default)
+    {
+        return await SaveApiProfileAsync(null, providerId, name, modelId, baseUrl, temperature, maxOutputTokens, apiKeyRequired, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<ProviderProfile> SaveApiProfileAsync(Guid? profileId, string providerId, string name, string modelId, string baseUrl, double? temperature = null, int? maxOutputTokens = null, bool apiKeyRequired = true, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(providerId))
         {
@@ -109,7 +138,10 @@ public sealed class ProviderProfileService : IProviderProfileService
 
         var normalizedProviderId = NormalizeProviderId(providerId);
         var settings = await _settingsService.LoadAsync(cancellationToken).ConfigureAwait(false);
-        var existingProfile = settings.ProviderProfiles.FirstOrDefault(profile => string.Equals(profile.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
+        var existingProfile = profileId is null
+            ? settings.ProviderProfiles.FirstOrDefault(profile => string.Equals(profile.Name, name.Trim(), StringComparison.OrdinalIgnoreCase))
+            : settings.ProviderProfiles.FirstOrDefault(profile => profile.Id == profileId.Value)
+                ?? throw new InvalidOperationException("Provider profile was not found.");
         var profile = (existingProfile ?? new ProviderProfile
         {
             Name = name.Trim(),
@@ -124,16 +156,16 @@ public sealed class ProviderProfileService : IProviderProfileService
             ModelId = modelId.Trim(),
             Temperature = temperature,
             MaxOutputTokens = maxOutputTokens,
-            SettingsJson = $$"""{"baseUrl":"{{baseUrl.Trim().TrimEnd('/')}}"}"""
+            SettingsJson = $$"""{"baseUrl":"{{baseUrl.Trim().TrimEnd('/')}}","apiKeyRequired":{{apiKeyRequired.ToString().ToLowerInvariant()}}}"""
         };
 
         await SaveProfileAsync(profile, cancellationToken).ConfigureAwait(false);
         return profile;
     }
 
-    public Task<ProviderProfile> SaveOpenAiCompatibleProfileAsync(string name, string modelId, string baseUrl, double? temperature = null, int? maxOutputTokens = null, CancellationToken cancellationToken = default)
+    public Task<ProviderProfile> SaveOpenAiCompatibleProfileAsync(string name, string modelId, string baseUrl, double? temperature = null, int? maxOutputTokens = null, bool apiKeyRequired = true, CancellationToken cancellationToken = default)
     {
-        return SaveApiProfileAsync("openai", name, modelId, baseUrl, temperature, maxOutputTokens, cancellationToken);
+        return SaveApiProfileAsync("openai", name, modelId, baseUrl, temperature, maxOutputTokens, apiKeyRequired, cancellationToken);
     }
 
     public Task<ProviderProfile> MarkKeyUsedAsync(Guid profileId, Guid keyId, DateTimeOffset usedAtUtc, CancellationToken cancellationToken = default)

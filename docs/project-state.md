@@ -6,7 +6,7 @@
 | Import system | Production-ready: imports TXT, Markdown, DOCX, EPUB, ZIP, and 7Z sources into isolated project folders. |
 | Chapter system | Production-ready: detects, renames, renumbers, splits merged chapters, bulk auto-processes imported chapter folders, and persists normalized chapter files. |
 | Segment engine | Production-ready: generates and saves segment plans from real chapter text; chapter auto-process can generate plans for all chapters in one workflow. |
-| Provider system | Production-ready for OpenAI-compatible APIs: provider catalog is separated from connection-only provider profiles and key pools, profiles persist in app settings, keys are protected, key cooldown/error state is persisted, and runtime provider calls real chat completions endpoints. Legacy `openai.compat` profiles resolve to `openai`. Mock provider remains available only as a simulation provider. |
+| Provider system | Production-ready for OpenAI-compatible APIs: provider catalog is separated from connection-only provider profiles and key pools, profiles persist in app settings, keys are protected, key cooldown/error state is persisted, and runtime provider calls real chat completions endpoints. OpenAI-compatible profiles include OpenAI API, Ollama Local, LM Studio Local, and Custom Compatible presets; local presets can run without a protected API key. Legacy `openai.compat` profiles resolve to `openai`. Runtime mock providers are not registered in the app. |
 | Prompt profiles | Basic production-ready storage/UI: reusable prompt profiles persist in settings, keep style/review/polish/terminology/output rules separate from provider profiles, and seed common defaults such as Chinese Xianxia Vietnamese and Japanese Light Novel. |
 | Translation presets | Basic production-ready storage/UI: presets combine provider profile, prompt profile, segment settings, dictionary settings, and review settings for job creation. |
 | Job queue | Production-ready sequential runner: creates, runs, pauses, resumes, cancels, retries, logs failures, and writes segment outputs. |
@@ -21,7 +21,7 @@
 
 | Item | Why It Was Not Production Ready | Real Implementation | Status |
 | --- | --- | --- | --- |
-| Mock AI provider `mock.ai` | It is not a real translation provider and must not be treated as production translation. | Kept as a catalog provider marked `IsSimulation`; OpenAI remains a real provider and provider resolver selects by profile `ProviderId`. | Implemented |
+| Mock AI provider `mock.ai` | It is not a real translation provider and must not be treated as production translation. | Removed from production source and DI. Test-only fake providers remain isolated under `tests/`. | Implemented |
 | Mock MT provider `mock.mt` | Returned prefixed input text and was registered as a provider even though no MT API integration existed. | Removed from production source and DI. MT providers should be added only when backed by real provider APIs. | Implemented |
 | Mock profile creation | UI and application service could create a `mock.ai` profile, allowing users to run simulated translation jobs. | Removed `EnsureMockProfileAsync`; UI creates OpenAI-compatible profiles only. | Implemented |
 | Job fallback to mock | Creating a translate job silently fell back to `mock.ai` when no profile was selected. | Job creation now requires an existing selected real provider profile and reports a clear error otherwise. | Implemented |

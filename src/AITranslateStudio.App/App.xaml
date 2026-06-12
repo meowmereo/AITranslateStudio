@@ -374,9 +374,9 @@
             </Style>
 
             <Style x:Key="DialogPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource DialogSecondaryButtonStyle}">
-                <Setter Property="Background" Value="{StaticResource ShellAccentBrush}" />
-                <Setter Property="Foreground" Value="{StaticResource ShellAccentTextBrush}" />
-                <Setter Property="BorderBrush" Value="{StaticResource ShellAccentBrush}" />
+                <Setter Property="Background" Value="{StaticResource ShellElevatedSurfaceBrush}" />
+                <Setter Property="Foreground" Value="{StaticResource ShellTextBrush}" />
+                <Setter Property="BorderBrush" Value="{StaticResource ShellBorderBrush}" />
                 <Setter Property="FontWeight" Value="SemiBold" />
                 <Setter Property="Template">
                     <Setter.Value>
@@ -390,8 +390,8 @@
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Root" Property="Background" Value="{StaticResource ShellAccentHoverBrush}" />
-                                    <Setter TargetName="Root" Property="BorderBrush" Value="{StaticResource ShellAccentHoverBrush}" />
+                                    <Setter TargetName="Root" Property="Background" Value="{StaticResource ShellButtonHoverBrush}" />
+                                    <Setter TargetName="Root" Property="BorderBrush" Value="{StaticResource ShellBorderBrush}" />
                                 </Trigger>
                                 <Trigger Property="IsEnabled" Value="False">
                                     <Setter Property="Opacity" Value="0.55" />

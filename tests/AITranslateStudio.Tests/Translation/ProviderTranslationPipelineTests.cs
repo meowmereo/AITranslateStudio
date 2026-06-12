@@ -114,6 +114,48 @@ public sealed class ProviderTranslationPipelineTests
         }
     }
 
+    [Fact]
+    public async Task TranslateSegmentAsync_Should_RunOpenAiCompatibleLocalProfileWithoutKey()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = new ProjectWorkspace(root, new ProjectMetadata { Title = "Local Pipeline Test" });
+            IDictionaryService dictionaryService = new FileSystemDictionaryService(Path.Combine(root, "global-dictionaries"));
+            var profile = new ProviderProfile
+            {
+                ProviderId = "openai",
+                Name = "Ollama Local",
+                ModelId = "local-model",
+                SettingsJson = """{"baseUrl":"http://localhost:11434/v1","apiKeyRequired":false}"""
+            };
+            var provider = new LocalKeylessProvider();
+            var pipeline = new ProviderTranslationPipeline(
+                dictionaryService,
+                new TranslationPromptBuilder(),
+                new TranslationOutputValidator(dictionaryService),
+                new ProviderResolver(new ProviderRegistry([provider])),
+                new ProviderKeySelector(),
+                new InMemoryProviderProfileService(profile),
+                new InMemorySettingsService());
+
+            var result = await pipeline.TranslateSegmentAsync(new TranslationPipelineRequest
+            {
+                Workspace = workspace,
+                SourceText = "Plain text.",
+                ProviderProfile = profile
+            });
+
+            result.TranslatedText.Should().Be("Plain text.");
+            provider.LastKeyReference.Should().BeNull();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static string CreateProjectRoot()
     {
         var root = Path.Combine(Path.GetTempPath(), "AITranslateStudio.Tests", Guid.NewGuid().ToString("N"), "Pipeline.ntproj");
@@ -185,6 +227,24 @@ public sealed class ProviderTranslationPipelineTests
         }
     }
 
+    private sealed class LocalKeylessProvider : ITranslationProvider
+    {
+        public ProviderKey? LastKeyReference { get; private set; }
+
+        public ProviderDescriptor Descriptor { get; } = new("openai", "OpenAI Compatible", ProviderCategory.Ai, ProviderCapability.Translation);
+
+        public Task<ProviderConnectionResult> TestConnectionAsync(TranslationProviderRequest request, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new ProviderConnectionResult(true, "ok"));
+        }
+
+        public Task<TranslationProviderResponse> TranslateAsync(TranslationProviderRequest request, CancellationToken cancellationToken = default)
+        {
+            LastKeyReference = request.KeyReference;
+            return Task.FromResult(new TranslationProviderResponse { TranslatedText = request.SourceText });
+        }
+    }
+
     private sealed class InMemoryProviderProfileService : IProviderProfileService
     {
         public InMemoryProviderProfileService(ProviderProfile profile)
@@ -203,12 +263,14 @@ public sealed class ProviderTranslationPipelineTests
         }
 
         public Task<ProviderProfile> AddProtectedKeyAsync(Guid profileId, string displayName, string secret, int priority, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<ProviderProfile> DeleteKeyAsync(Guid profileId, Guid keyId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         public Task DeleteProfileAsync(Guid profileId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public Task<ProviderProfile> SaveApiProfileAsync(string providerId, string name, string modelId, string baseUrl, double? temperature = null, int? maxOutputTokens = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<ProviderProfile> SaveApiProfileAsync(string providerId, string name, string modelId, string baseUrl, double? temperature = null, int? maxOutputTokens = null, bool apiKeyRequired = true, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<ProviderProfile> SaveApiProfileAsync(Guid? profileId, string providerId, string name, string modelId, string baseUrl, double? temperature = null, int? maxOutputTokens = null, bool apiKeyRequired = true, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public Task<ProviderProfile> SaveOpenAiCompatibleProfileAsync(string name, string modelId, string baseUrl, double? temperature = null, int? maxOutputTokens = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<ProviderProfile> SaveOpenAiCompatibleProfileAsync(string name, string modelId, string baseUrl, double? temperature = null, int? maxOutputTokens = null, bool apiKeyRequired = true, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         public Task<ProviderProfile> MarkKeyUsedAsync(Guid profileId, Guid keyId, DateTimeOffset usedAtUtc, CancellationToken cancellationToken = default)
         {

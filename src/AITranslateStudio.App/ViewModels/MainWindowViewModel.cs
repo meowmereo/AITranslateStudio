@@ -5,6 +5,7 @@ using AITranslateStudio.Application.Exporting;
 using AITranslateStudio.Application.Importing;
 using AITranslateStudio.Application.Jobs;
 using AITranslateStudio.Application.Prompts;
+using AITranslateStudio.Application.PreTranslation;
 using AITranslateStudio.Application.Projects;
 using AITranslateStudio.Application.Providers;
 using AITranslateStudio.Application.Reviews;
@@ -15,8 +16,10 @@ using AITranslateStudio.Application.Translation;
 using AITranslateStudio.Core;
 using AITranslateStudio.Core.Dictionaries;
 using AITranslateStudio.Core.Exporting;
+using AITranslateStudio.Core.Glossary;
 using AITranslateStudio.Core.Prompts;
 using AITranslateStudio.Core.Reviews;
+using AITranslateStudio.Core.TextAnalysis;
 using AITranslateStudio.Core.Translation;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -34,6 +37,7 @@ public partial class MainWindowViewModel : ObservableObject
 {
     private const double ExpandedSidebarWidth = 240;
     private const double CollapsedSidebarWidth = 0;
+    private const string DefaultChapterSplitPattern = "^(?:Chương\\s+\\d+|Chapter\\s+\\d+|第\\s*\\d+\\s*章|第\\s*\\d+\\s*集|Tập\\s+\\d+|Quyển\\s+\\d+|卷\\s*\\d+)\\b";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(RecentProjectsVisibility))]
@@ -67,11 +71,11 @@ public partial class MainWindowViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(RefreshChapterCatalogCommand))]
     [NotifyCanExecuteChangedFor(nameof(AutoProcessChaptersCommand))]
     [NotifyCanExecuteChangedFor(nameof(SplitMergedChapterCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SplitChapterByPatternCommand))]
     [NotifyCanExecuteChangedFor(nameof(RenameChapterCommand))]
     [NotifyCanExecuteChangedFor(nameof(ReorderChapterCommand))]
     [NotifyCanExecuteChangedFor(nameof(DeleteChapterCommand))]
-    [NotifyCanExecuteChangedFor(nameof(CreateSegmentPlanCommand))]
-    [NotifyCanExecuteChangedFor(nameof(LoadSegmentPlanCommand))]
+    [NotifyCanExecuteChangedFor(nameof(PreviewJobSegmentsCommand))]
     [NotifyCanExecuteChangedFor(nameof(CreateTranslateJobCommand))]
     [NotifyCanExecuteChangedFor(nameof(CreateTranslateJobsForAllChaptersCommand))]
     [NotifyCanExecuteChangedFor(nameof(RunSelectedJobCommand))]
@@ -79,12 +83,29 @@ public partial class MainWindowViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(ResumeSelectedJobCommand))]
     [NotifyCanExecuteChangedFor(nameof(CancelSelectedJobCommand))]
     [NotifyCanExecuteChangedFor(nameof(DeleteSelectedJobCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenJobItemOutputCommand))]
     [NotifyCanExecuteChangedFor(nameof(SaveDictionaryEntryCommand))]
     [NotifyCanExecuteChangedFor(nameof(DeleteDictionaryEntryCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ClearDictionaryEntryCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AddDictionaryEntryToCustomGlossaryCommand))]
     [NotifyCanExecuteChangedFor(nameof(ImportDictionaryCommand))]
     [NotifyCanExecuteChangedFor(nameof(ExportDictionaryCommand))]
     [NotifyCanExecuteChangedFor(nameof(PreviewDictionaryProtectionCommand))]
     [NotifyCanExecuteChangedFor(nameof(RestoreDictionaryPreviewCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RunAiGlossaryBuilderCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SuggestGlossarySuggestionsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RetryGlossarySuggestionsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ApproveGlossarySuggestionsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(IgnoreGlossarySuggestionsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AddApprovedGlossarySuggestionsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AddApprovedGlossarySuggestionsToCustomCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DeleteSelectedGlossarySuggestionsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DeleteSelectedCustomGlossaryCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CreateCustomGlossaryCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveSelectedCustomGlossaryCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AddCustomGlossaryEntryCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DeleteSelectedCustomGlossaryEntriesCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ClearGlossarySuggestionsCommand))]
     [NotifyCanExecuteChangedFor(nameof(LoadReviewQueueCommand))]
     [NotifyCanExecuteChangedFor(nameof(OpenReviewChapterCommand))]
     [NotifyCanExecuteChangedFor(nameof(ApproveReviewChapterCommand))]
@@ -98,14 +119,17 @@ public partial class MainWindowViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(UpdateReviewPatchCommand))]
     [NotifyCanExecuteChangedFor(nameof(PreviewReviewPatchCommand))]
     [NotifyCanExecuteChangedFor(nameof(AcceptReviewPatchCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AcceptAllReviewPatchesCommand))]
     [NotifyCanExecuteChangedFor(nameof(RejectReviewPatchCommand))]
     [NotifyCanExecuteChangedFor(nameof(DeleteReviewPatchCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ClearReviewPatchesCommand))]
     [NotifyCanExecuteChangedFor(nameof(OpenExternalEditorCommand))]
     [NotifyCanExecuteChangedFor(nameof(OpenHtmlReaderCommand))]
     [NotifyCanExecuteChangedFor(nameof(GenerateAiReviewPatchesCommand))]
     [NotifyCanExecuteChangedFor(nameof(CheckCurrentReviewQualityCommand))]
     [NotifyCanExecuteChangedFor(nameof(CheckAllReviewQualityCommand))]
     [NotifyCanExecuteChangedFor(nameof(RestoreReviewVersionCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ExportCommand))]
     [NotifyCanExecuteChangedFor(nameof(ExportTxtCommand))]
     [NotifyCanExecuteChangedFor(nameof(ExportEpubCommand))]
     [NotifyCanExecuteChangedFor(nameof(CreateProjectSnapshotCommand))]
@@ -129,6 +153,41 @@ public partial class MainWindowViewModel : ObservableObject
     private int _segmentOverlapTokenLimit = 200;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(JobAdvancedOptionsVisibility))]
+    [NotifyPropertyChangedFor(nameof(JobAdvancedOptionsButtonText))]
+    private bool _jobAdvancedOptionsVisible;
+
+    [ObservableProperty]
+    private string _selectedJobSpeedMode = "Safe sequential";
+
+    [ObservableProperty]
+    private JobRowViewModel? _selectedJob;
+
+    [ObservableProperty]
+    private JobItemRowViewModel? _selectedJobItem;
+
+    [ObservableProperty]
+    private string _jobItemStatus = "Select a job to inspect segment progress.";
+
+    [ObservableProperty]
+    private int _jobTimeoutSeconds = 120;
+
+    [ObservableProperty]
+    private int _jobRetryCount = 3;
+
+    [ObservableProperty]
+    private bool _jobEnableApiRateLimit;
+
+    [ObservableProperty]
+    private int _jobRequestsPerMinute;
+
+    [ObservableProperty]
+    private int _jobTokensPerMinute;
+
+    [ObservableProperty]
+    private int _jobRequestsPerDay;
+
+    [ObservableProperty]
     private bool _selectAllChapters;
 
     [ObservableProperty]
@@ -145,6 +204,17 @@ public partial class MainWindowViewModel : ObservableObject
 
     [ObservableProperty]
     private ProviderRowViewModel? _selectedProviderProfile;
+
+    [ObservableProperty]
+    private ProviderRowViewModel? _selectedGlossaryProviderProfile;
+
+    [ObservableProperty]
+    private ProviderRowViewModel? _selectedAiReviewProviderProfile;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProviderKeysVisibility))]
+    [NotifyPropertyChangedFor(nameof(ProviderKeyPanelTitle))]
+    private ProviderRowViewModel? _managedProviderProfile;
 
     [ObservableProperty]
     private PromptProfileRowViewModel? _selectedPromptProfile;
@@ -187,6 +257,42 @@ public partial class MainWindowViewModel : ObservableObject
 
     [ObservableProperty]
     private string _dictionaryRestoredPreview = string.Empty;
+
+    [ObservableProperty]
+    private int _glossaryBuilderMinOccurrences = 3;
+
+    [ObservableProperty]
+    private int _glossaryBuilderMaxCandidates = 100;
+
+    [ObservableProperty]
+    private int _glossaryBuilderBatchSize = 30;
+
+    [ObservableProperty]
+    private bool _glossaryBuilderUseAiClassification = true;
+
+    [ObservableProperty]
+    private bool _selectAllGlossarySuggestions;
+
+    [ObservableProperty]
+    private string _glossaryBuilderStatus = "AI Glossary Builder is ready.";
+
+    [ObservableProperty]
+    private string _customGlossaryName = "Main Glossary";
+
+    [ObservableProperty]
+    private CustomGlossaryRowViewModel? _selectedCustomGlossary;
+
+    [ObservableProperty]
+    private bool _jobEnablePreTranslationGlossary;
+
+    [ObservableProperty]
+    private bool _jobReplaceGlossaryRawWithTags;
+
+    [ObservableProperty]
+    private bool _jobRestoreGlossaryTagsAfterTranslation;
+
+    [ObservableProperty]
+    private CustomGlossaryRowViewModel? _selectedJobCustomGlossary;
 
     [ObservableProperty]
     private string _translationStylePrompt = string.Empty;
@@ -274,6 +380,15 @@ public partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     private string _reviewQualityStatus = string.Empty;
 
+    public IReadOnlyList<string> ExportFormats { get; } = ["TXT", "EPUB"];
+
+    public IReadOnlyList<string> ExportChapterTitleModes { get; } = ["Review title", "First line", "Pattern"];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TextExportOptionsVisibility))]
+    [NotifyPropertyChangedFor(nameof(EpubExportOptionsVisibility))]
+    private string _selectedExportFormat = "TXT";
+
     [ObservableProperty]
     private bool _exportApprovedOnly = true;
 
@@ -293,7 +408,37 @@ public partial class MainWindowViewModel : ObservableObject
     private string _exportResultText = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ExportCoverPathVisibility))]
     private bool _exportEpubIncludeCover = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ExportCoverPathVisibility))]
+    private string _exportEpubCoverImagePath = string.Empty;
+
+    [ObservableProperty]
+    private string _exportEpubBookTitle = string.Empty;
+
+    [ObservableProperty]
+    private string _exportEpubAuthor = string.Empty;
+
+    [ObservableProperty]
+    private string _exportEpubTranslator = string.Empty;
+
+    [ObservableProperty]
+    private string _exportEpubLanguage = string.Empty;
+
+    [ObservableProperty]
+    private string _exportEpubDescription = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ExportChapterPatternVisibility))]
+    private string _selectedExportChapterTitleMode = "Review title";
+
+    [ObservableProperty]
+    private string _exportEpubChapterTitlePattern = "{number:0000} - {title}";
+
+    [ObservableProperty]
+    private bool _exportEpubRemoveFirstLineWhenUsedAsTitle = true;
 
     [ObservableProperty]
     private string _stabilizationStatus = "Crash recovery is active.";
@@ -320,6 +465,11 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly IPromptProfileService _promptProfileService;
     private readonly ITranslationPresetService _translationPresetService;
     private readonly IDictionaryService _dictionaryService;
+    private readonly IRepeatedPhraseAnalyzer _phraseAnalyzer;
+    private readonly IPhraseCandidateFilter _phraseCandidateFilter;
+    private readonly IAiGlossarySuggestionService _aiGlossarySuggestionService;
+    private readonly IGlossarySuggestionStore _glossarySuggestionStore;
+    private readonly ICustomGlossaryStore _customGlossaryStore;
     private readonly IEpubExportService _epubExportService;
     private readonly ITextExportService _textExportService;
     private readonly IReviewService _reviewService;
@@ -346,6 +496,11 @@ public partial class MainWindowViewModel : ObservableObject
         IPromptProfileService promptProfileService,
         ITranslationPresetService translationPresetService,
         IDictionaryService dictionaryService,
+        IRepeatedPhraseAnalyzer phraseAnalyzer,
+        IPhraseCandidateFilter phraseCandidateFilter,
+        IAiGlossarySuggestionService aiGlossarySuggestionService,
+        IGlossarySuggestionStore glossarySuggestionStore,
+        ICustomGlossaryStore customGlossaryStore,
         IEpubExportService epubExportService,
         ITextExportService textExportService,
         IReviewService reviewService,
@@ -369,6 +524,11 @@ public partial class MainWindowViewModel : ObservableObject
         _promptProfileService = promptProfileService;
         _translationPresetService = translationPresetService;
         _dictionaryService = dictionaryService;
+        _phraseAnalyzer = phraseAnalyzer;
+        _phraseCandidateFilter = phraseCandidateFilter;
+        _aiGlossarySuggestionService = aiGlossarySuggestionService;
+        _glossarySuggestionStore = glossarySuggestionStore;
+        _customGlossaryStore = customGlossaryStore;
         _epubExportService = epubExportService;
         _textExportService = textExportService;
         _reviewService = reviewService;
@@ -388,10 +548,16 @@ public partial class MainWindowViewModel : ObservableObject
         Segments = [];
         Providers = [];
         ProviderProfiles = [];
+        ProviderKeys = [];
         PromptProfiles = [];
         TranslationPresets = [];
         Jobs = [];
+        JobChapterProgress = [];
+        JobItems = [];
         DictionaryEntries = [];
+        GlossarySuggestions = [];
+        CustomGlossaries = [];
+        CustomGlossaryEntries = [];
         ReviewChapters = [];
         ReviewEditorChapters = [];
         ReviewVersions = [];
@@ -412,9 +578,25 @@ public partial class MainWindowViewModel : ObservableObject
 
     public ObservableCollection<SegmentRowViewModel> Segments { get; }
 
+    public IReadOnlyList<string> JobSpeedModes { get; } = ["Safe sequential"];
+
     public ObservableCollection<ProviderRowViewModel> Providers { get; }
 
     public ObservableCollection<ProviderRowViewModel> ProviderProfiles { get; }
+
+    public IReadOnlyList<string> DictionaryTypes { get; } = Enum.GetNames<DictionaryEntryType>();
+
+    public IReadOnlyList<string> DictionaryLockModes { get; } = Enum.GetNames<global::AITranslateStudio.Core.Dictionaries.DictionaryLockMode>();
+
+    public ObservableCollection<ProviderKeyRowViewModel> ProviderKeys { get; }
+
+    public Visibility ProviderKeysVisibility => ManagedProviderProfile is null ? Visibility.Collapsed : Visibility.Visible;
+
+    public string ProviderKeyPanelTitle => ManagedProviderProfile is null ? "Provider Keys" : $"Keys - {ManagedProviderProfile.DisplayName}";
+
+    public Visibility JobAdvancedOptionsVisibility => JobAdvancedOptionsVisible ? Visibility.Visible : Visibility.Collapsed;
+
+    public string JobAdvancedOptionsButtonText => JobAdvancedOptionsVisible ? "Hide Advanced" : "Advanced Options";
 
     public ObservableCollection<PromptProfileRowViewModel> PromptProfiles { get; }
 
@@ -422,7 +604,17 @@ public partial class MainWindowViewModel : ObservableObject
 
     public ObservableCollection<JobRowViewModel> Jobs { get; }
 
+    public ObservableCollection<JobChapterProgressRowViewModel> JobChapterProgress { get; }
+
+    public ObservableCollection<JobItemRowViewModel> JobItems { get; }
+
     public ObservableCollection<DictionaryEntryRowViewModel> DictionaryEntries { get; }
+
+    public ObservableCollection<GlossarySuggestionRowViewModel> GlossarySuggestions { get; }
+
+    public ObservableCollection<CustomGlossaryRowViewModel> CustomGlossaries { get; }
+
+    public ObservableCollection<CustomGlossaryEntryRowViewModel> CustomGlossaryEntries { get; }
 
     public ObservableCollection<ReviewChapterRowViewModel> ReviewChapters { get; }
 
@@ -478,7 +670,15 @@ public partial class MainWindowViewModel : ObservableObject
         ? Visibility.Visible
         : Visibility.Collapsed;
 
-    public Visibility SegmentPreviewVisibility => IsChaptersPage && Segments.Count > 0
+    public Visibility JobSetupChapterVisibility => IsJobsPage && Chapters.Count > 0
+        ? Visibility.Visible
+        : Visibility.Collapsed;
+
+    public Visibility JobSetupEmptyVisibility => IsJobsPage && Chapters.Count == 0
+        ? Visibility.Visible
+        : Visibility.Collapsed;
+
+    public Visibility SegmentPreviewVisibility => IsJobsPage && Segments.Count > 0
         ? Visibility.Visible
         : Visibility.Collapsed;
 
@@ -499,6 +699,22 @@ public partial class MainWindowViewModel : ObservableObject
     public string ReviewEditorCharacterCount => ReviewEditorText.Length.ToString("N0");
 
     public Visibility ExportVisibility => IsExportPage ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility TextExportOptionsVisibility => string.Equals(SelectedExportFormat, "TXT", StringComparison.OrdinalIgnoreCase)
+        ? Visibility.Visible
+        : Visibility.Collapsed;
+
+    public Visibility EpubExportOptionsVisibility => string.Equals(SelectedExportFormat, "EPUB", StringComparison.OrdinalIgnoreCase)
+        ? Visibility.Visible
+        : Visibility.Collapsed;
+
+    public Visibility ExportChapterPatternVisibility => string.Equals(SelectedExportChapterTitleMode, "Pattern", StringComparison.OrdinalIgnoreCase)
+        ? Visibility.Visible
+        : Visibility.Collapsed;
+
+    public Visibility ExportCoverPathVisibility => ExportEpubIncludeCover
+        ? Visibility.Visible
+        : Visibility.Collapsed;
 
     public string ImportSummaryText => LastImportResult is null
         ? string.Empty
@@ -544,6 +760,8 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(ChapterCatalogVisibility));
         OnPropertyChanged(nameof(ChapterWarningsVisibility));
         OnPropertyChanged(nameof(ChapterEmptyVisibility));
+        OnPropertyChanged(nameof(JobSetupChapterVisibility));
+        OnPropertyChanged(nameof(JobSetupEmptyVisibility));
         OnPropertyChanged(nameof(SegmentPreviewVisibility));
         OnPropertyChanged(nameof(ProviderSettingsVisibility));
         OnPropertyChanged(nameof(JobsVisibility));
@@ -575,12 +793,17 @@ public partial class MainWindowViewModel : ObservableObject
             _ = LoadProviderProfilesAsync();
             _ = LoadPromptProfilesAsync();
             _ = LoadTranslationPresetsAsync();
+            _ = LoadChapterCatalogAsync();
             _ = LoadJobsAsync();
+            _ = LoadCustomGlossariesAsync();
         }
 
         if (IsDictionaryPage && CurrentProject is not null)
         {
+            _ = LoadProviderProfilesAsync();
             _ = LoadDictionaryEntriesAsync();
+            _ = LoadGlossarySuggestionsAsync();
+            _ = LoadCustomGlossariesAsync();
         }
 
         if (IsSettingsPage)
@@ -593,9 +816,22 @@ public partial class MainWindowViewModel : ObservableObject
             _ = LoadReviewQueueAsync();
         }
 
-        if (IsExportPage && CurrentProject is not null && string.IsNullOrWhiteSpace(ExportTargetDirectory))
+        if (IsExportPage && CurrentProject is not null)
         {
-            ExportTargetDirectory = Path.Combine(CurrentProject.RootPath, "exports", "txt");
+            if (string.IsNullOrWhiteSpace(ExportTargetDirectory))
+            {
+                ExportTargetDirectory = Path.Combine(CurrentProject.RootPath, "exports");
+            }
+
+            PopulateExportMetadataDefaults();
+        }
+    }
+
+    partial void OnSelectedExportFormatChanged(string value)
+    {
+        if (CurrentProject is not null && string.IsNullOrWhiteSpace(ExportTargetDirectory))
+        {
+            ExportTargetDirectory = Path.Combine(CurrentProject.RootPath, "exports");
         }
     }
 
@@ -625,6 +861,14 @@ public partial class MainWindowViewModel : ObservableObject
         ApplyReviewQueueFilter();
     }
 
+    partial void OnSelectedProviderProfileChanged(ProviderRowViewModel? value)
+    {
+        if (ManagedProviderProfile?.ProfileId == value?.ProfileId)
+        {
+            RefreshProviderKeys(value?.Profile);
+        }
+    }
+
     partial void OnSelectedReviewEditorChapterChanged(ReviewChapterRowViewModel? value)
     {
         if (_suppressReviewEditorChapterSelection || value is null)
@@ -641,6 +885,27 @@ public partial class MainWindowViewModel : ObservableObject
         {
             chapter.IsSelected = value;
         }
+    }
+
+    partial void OnSelectAllGlossarySuggestionsChanged(bool value)
+    {
+        foreach (var suggestion in GlossarySuggestions)
+        {
+            suggestion.IsSelected = value;
+        }
+    }
+
+    partial void OnSelectedCustomGlossaryChanged(CustomGlossaryRowViewModel? value)
+    {
+        if (value is not null)
+        {
+            CustomGlossaryName = value.Name;
+            SelectedJobCustomGlossary ??= value;
+            LoadCustomGlossaryEntries(value.Glossary);
+            return;
+        }
+
+        CustomGlossaryEntries.Clear();
     }
 
     partial void OnReviewEditorTextChanged(string value)
@@ -732,6 +997,11 @@ public partial class MainWindowViewModel : ObservableObject
         SegmentOverlapTokenLimit = value.Preset.SegmentOverlapTokenLimit;
     }
 
+    partial void OnSelectedJobChanged(JobRowViewModel? value)
+    {
+        _ = LoadSelectedJobItemsAsync(value);
+    }
+
     [RelayCommand]
     private void OpenSettings()
     {
@@ -786,16 +1056,32 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private async Task AddOpenAiCompatibleProfileAsync()
     {
-        await ManageSelectedProviderProfileAsync();
+        await CreateProviderProfileAsync();
+    }
+
+    [RelayCommand]
+    private async Task CreateProviderProfileAsync()
+    {
+        await SaveProviderProfileFromDialogAsync(CreateNewProviderProfileDialogInitialValue(), isCreate: true);
     }
 
     [RelayCommand]
     private async Task ManageSelectedProviderProfileAsync()
     {
+        if (SelectedProviderProfile?.Profile is null)
+        {
+            _projectDialogService.ShowInfo("Select a provider profile before editing config.", "Provider Config");
+            return;
+        }
+
+        await SaveProviderProfileFromDialogAsync(CreateEditProviderProfileDialogInitialValue(SelectedProviderProfile.Profile), isCreate: false);
+    }
+
+    private async Task SaveProviderProfileFromDialogAsync(ProviderProfileDialogResult initialValue, bool isCreate)
+    {
         var result = _projectDialogService.ShowProviderProfileDialog(
             _providerCatalogService.GetCatalogs(),
-            CreateProviderProfileDialogInitialValue());
-
+            initialValue);
         if (result is null)
         {
             return;
@@ -803,13 +1089,18 @@ public partial class MainWindowViewModel : ObservableObject
 
         try
         {
-            await _providerProfileService.SaveApiProfileAsync(result.ProviderId, result.Name, result.ModelId, result.BaseUrl, result.Temperature, result.MaxOutputTokens);
+            await _providerProfileService.SaveApiProfileAsync(result.ProfileId, result.ProviderId, result.Name, result.ModelId, result.BaseUrl, result.Temperature, result.MaxOutputTokens, result.ApiKeyRequired);
             await LoadProviderProfilesAsync();
-            _projectDialogService.ShowInfo("Profile created. Add a protected API key before using it.", "API Profile");
+            var message = isCreate
+                ? result.ApiKeyRequired
+                    ? "Profile created. Add a protected API key before using it."
+                    : "Profile created. This profile can run without an API key."
+                : "Provider profile updated.";
+            _projectDialogService.ShowInfo(message, isCreate ? "Create Provider Profile" : "Provider Config");
         }
         catch (Exception ex)
         {
-            _projectDialogService.ShowError(ex.Message, "API Profile Failed");
+            _projectDialogService.ShowError(ex.Message, isCreate ? "Create Provider Profile Failed" : "Provider Config Failed");
         }
     }
 
@@ -817,6 +1108,25 @@ public partial class MainWindowViewModel : ObservableObject
     private async Task AddSelectedProviderKeyAsync()
     {
         await AddProviderKeyAsync(SelectedProviderProfile);
+    }
+
+    [RelayCommand]
+    private void ShowProviderKeys(ProviderRowViewModel? profile)
+    {
+        if (profile?.Profile is null)
+        {
+            return;
+        }
+
+        ManagedProviderProfile = profile;
+        RefreshProviderKeys(profile.Profile);
+    }
+
+    [RelayCommand]
+    private void CloseProviderKeys()
+    {
+        ManagedProviderProfile = null;
+        ProviderKeys.Clear();
     }
 
     [RelayCommand]
@@ -862,6 +1172,7 @@ public partial class MainWindowViewModel : ObservableObject
             var displayName = $"{profile.DisplayName} Key {profile.Profile?.KeyPool.Count + 1 ?? 1}";
             await _providerProfileService.AddProtectedKeyAsync(profile.ProfileId.Value, displayName, result.Secret, 1);
             await LoadProviderProfilesAsync();
+            RefreshManagedProviderAfterProfileReload(profile.ProfileId.Value);
             _projectDialogService.ShowInfo("API key was saved as a protected reference.", "Add API Key");
         }
         catch (Exception ex)
@@ -870,45 +1181,69 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    private ProviderProfileDialogResult CreateProviderProfileDialogInitialValue()
+    [RelayCommand]
+    private async Task DeleteProviderKeyAsync(ProviderKeyRowViewModel? key)
     {
-        var profile = SelectedProviderProfile?.Profile;
-        if (profile is null)
+        if (key is null)
         {
-            return new ProviderProfileDialogResult(
-                "openai",
-                "OpenAI",
-                ProviderModelId,
-                "https://api.openai.com/v1",
-                null,
-                null);
+            return;
         }
 
+        if (!_projectDialogService.ShowConfirmation($"Delete key '{key.DisplayName}' from {key.ProfileName}?", "Delete Provider Key"))
+        {
+            return;
+        }
+
+        try
+        {
+            await _providerProfileService.DeleteKeyAsync(key.ProfileId, key.KeyId);
+            await LoadProviderProfilesAsync();
+            RefreshManagedProviderAfterProfileReload(key.ProfileId);
+            _projectDialogService.ShowInfo("Provider key deleted.", "Delete Provider Key");
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Delete Provider Key Failed");
+        }
+    }
+
+    private ProviderProfileDialogResult CreateNewProviderProfileDialogInitialValue()
+    {
+        return new ProviderProfileDialogResult(
+            null,
+            "openai",
+            "OpenAI Compatible",
+            ProviderModelId,
+            "https://api.openai.com/v1",
+            null,
+            null,
+            true);
+    }
+
+    private ProviderProfileDialogResult CreateEditProviderProfileDialogInitialValue(AITranslateStudio.Core.Providers.ProviderProfile profile)
+    {
         var settings = ParseProviderProfileSettings(profile.SettingsJson);
         return new ProviderProfileDialogResult(
+            profile.Id,
             profile.ProviderId,
             profile.Name,
             string.IsNullOrWhiteSpace(profile.ModelId) ? ProviderModelId : profile.ModelId,
             string.IsNullOrWhiteSpace(settings.BaseUrl) ? GetDefaultProviderBaseUrl(profile.ProviderId) : settings.BaseUrl,
             settings.Temperature,
-            settings.MaxOutputTokens);
+            settings.MaxOutputTokens,
+            settings.ApiKeyRequired);
     }
 
     private static string GetDefaultProviderBaseUrl(string providerId)
     {
-        return providerId.Trim().ToLowerInvariant() switch
-        {
-            "gemini" => "https://generativelanguage.googleapis.com/v1beta",
-            "baidu" => "https://fanyi-api.baidu.com",
-            _ => "https://api.openai.com/v1"
-        };
+        return ProviderProfileDefaults.Resolve(providerId).BaseUrl;
     }
 
-    private static (string BaseUrl, double? Temperature, int? MaxOutputTokens) ParseProviderProfileSettings(string settingsJson)
+    private static (string BaseUrl, double? Temperature, int? MaxOutputTokens, bool ApiKeyRequired) ParseProviderProfileSettings(string settingsJson)
     {
         if (string.IsNullOrWhiteSpace(settingsJson))
         {
-            return (string.Empty, null, null);
+            return (string.Empty, null, null, true);
         }
 
         try
@@ -924,12 +1259,14 @@ public partial class MainWindowViewModel : ObservableObject
             var maxOutputTokens = root.TryGetProperty("maxOutputTokens", out var maxOutputTokensProperty) && maxOutputTokensProperty.TryGetInt32(out var parsedMaxOutputTokens)
                 ? parsedMaxOutputTokens
                 : (int?)null;
+            var apiKeyRequired = !root.TryGetProperty("apiKeyRequired", out var apiKeyRequiredProperty)
+                || apiKeyRequiredProperty.ValueKind != JsonValueKind.False;
 
-            return (baseUrl, temperature, maxOutputTokens);
+            return (baseUrl, temperature, maxOutputTokens, apiKeyRequired);
         }
         catch
         {
-            return (string.Empty, null, null);
+            return (string.Empty, null, null, true);
         }
     }
 
@@ -945,6 +1282,11 @@ public partial class MainWindowViewModel : ObservableObject
         {
             await _providerProfileService.DeleteProfileAsync(profile.ProfileId.Value);
             await LoadProviderProfilesAsync();
+            if (ManagedProviderProfile?.ProfileId == profile.ProfileId)
+            {
+                CloseProviderKeys();
+            }
+
             ProviderTestResult = string.Empty;
             _projectDialogService.ShowInfo("Provider profile deleted.", "Delete Provider Profile");
         }
@@ -1016,6 +1358,37 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
+    private async Task DeleteTranslationPresetAsync(TranslationPresetRowViewModel? preset)
+    {
+        if (preset is null)
+        {
+            return;
+        }
+
+        if (!_projectDialogService.ShowConfirmation($"Delete preset '{preset.DisplayName}'?", "Delete Translation Preset"))
+        {
+            return;
+        }
+
+        try
+        {
+            await _translationPresetService.DeletePresetAsync(preset.Id);
+            await LoadTranslationPresetsAsync();
+            _projectDialogService.ShowInfo("Translation preset deleted.", "Delete Translation Preset");
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Delete Translation Preset Failed");
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleJobAdvancedOptions()
+    {
+        JobAdvancedOptionsVisible = !JobAdvancedOptionsVisible;
+    }
+
     [RelayCommand(CanExecute = nameof(HasCurrentProject))]
     private async Task SaveDictionaryEntryAsync()
     {
@@ -1039,10 +1412,13 @@ public partial class MainWindowViewModel : ObservableObject
                 Scope = DictionaryScope.Project
             };
 
-            entries.RemoveAll(entry => string.Equals(entry.Source, updatedEntry.Source, StringComparison.Ordinal));
+            entries.RemoveAll(entry =>
+                string.Equals(entry.Source, updatedEntry.Source, StringComparison.Ordinal)
+                || SelectedDictionaryEntry is not null && string.Equals(entry.Source, SelectedDictionaryEntry.Entry.Source, StringComparison.Ordinal));
             entries.Add(updatedEntry);
             await _dictionaryService.SaveProjectEntriesAsync(CurrentProject, entries);
             await LoadDictionaryEntriesAsync();
+            SelectedDictionaryEntry = DictionaryEntries.FirstOrDefault(entry => string.Equals(entry.Source, updatedEntry.Source, StringComparison.Ordinal));
         }
         catch (Exception ex)
         {
@@ -1071,6 +1447,83 @@ public partial class MainWindowViewModel : ObservableObject
         catch (Exception ex)
         {
             _projectDialogService.ShowError(ex.Message, "Delete Dictionary Entry Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private void ClearDictionaryEntry()
+    {
+        SelectedDictionaryEntry = null;
+        ClearDictionaryForm();
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task AddDictionaryEntryToCustomGlossaryAsync()
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        var rawText = string.IsNullOrWhiteSpace(DictionarySource)
+            ? SelectedDictionaryEntry?.Entry.Source
+            : DictionarySource;
+        var targetText = string.IsNullOrWhiteSpace(DictionaryTarget)
+            ? SelectedDictionaryEntry?.Entry.Target
+            : DictionaryTarget;
+
+        if (string.IsNullOrWhiteSpace(rawText))
+        {
+            _projectDialogService.ShowInfo("Fill Source or select a dictionary entry first.", "Add To Custom Glossy");
+            return;
+        }
+
+        var name = SelectedCustomGlossary?.Name;
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            name = string.IsNullOrWhiteSpace(CustomGlossaryName) ? "Main Glossary" : CustomGlossaryName;
+        }
+
+        try
+        {
+            var glossary = SelectedCustomGlossary?.Glossary ?? new CustomGlossary
+            {
+                ProjectId = CurrentProject.Metadata.Id.ToString("N"),
+                Name = name.Trim()
+            };
+            var entries = glossary.Entries.ToList();
+            var existingIndex = entries.FindIndex(entry => string.Equals(entry.RawText, rawText.Trim(), StringComparison.Ordinal));
+            var entry = new CustomGlossaryEntry
+            {
+                RawText = rawText.Trim(),
+                TargetText = (targetText ?? string.Empty).Trim(),
+                Tag = NormalizeCustomGlossaryTag(string.Empty, MapDictionaryTypeToGlossaryType(ParseEnum(DictionaryType, DictionaryEntryType.GeneralTerm)), entries.Count + 1)
+            };
+
+            if (existingIndex >= 0)
+            {
+                entries[existingIndex] = entries[existingIndex] with
+                {
+                    TargetText = entry.TargetText,
+                    Tag = string.IsNullOrWhiteSpace(entries[existingIndex].Tag) ? entry.Tag : entries[existingIndex].Tag
+                };
+            }
+            else
+            {
+                entries.Add(entry);
+            }
+
+            var saved = await _customGlossaryStore.SaveAsync(CurrentProject, glossary with
+            {
+                Name = name.Trim(),
+                Entries = entries
+            });
+            await LoadCustomGlossariesAsync(saved.Id);
+            GlossaryBuilderStatus = $"Added dictionary entry '{entry.RawText}' to custom glossary '{saved.Name}'.";
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Add To Custom Glossy Failed");
         }
     }
 
@@ -1122,6 +1575,418 @@ public partial class MainWindowViewModel : ObservableObject
         {
             _projectDialogService.ShowError(ex.Message, "Export Dictionary Failed");
         }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task RunAiGlossaryBuilderAsync()
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var provider = SelectedGlossaryProviderProfile?.Profile
+                ?? throw new InvalidOperationException("Select a real provider profile before running AI Glossary Builder.");
+
+            if (string.Equals(provider.ProviderId, "mock.ai", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Select a real provider profile before running AI Glossary Builder.");
+            }
+
+            GlossaryBuilderStatus = "Analyzing repeated phrases...";
+            var config = new GlossaryBuildJobConfig
+            {
+                ProjectId = CurrentProject.Metadata.Id.ToString("N"),
+                MinOccurrences = Math.Max(1, GlossaryBuilderMinOccurrences),
+                MaxCandidates = Math.Max(1, GlossaryBuilderMaxCandidates),
+                BatchSize = Math.Max(1, GlossaryBuilderBatchSize),
+                UseAiClassification = GlossaryBuilderUseAiClassification
+            };
+            var candidates = await _phraseAnalyzer.AnalyzeAsync(CurrentProject, config);
+            var filtered = await _phraseCandidateFilter.FilterAsync(CurrentProject, candidates, config);
+
+            if (filtered.Count == 0)
+            {
+                GlossarySuggestions.Clear();
+                GlossaryBuilderStatus = "No glossary candidates found.";
+                return;
+            }
+
+            GlossaryBuilderStatus = config.UseAiClassification
+                ? $"Sending {filtered.Count} candidate(s) to AI for classification..."
+                : $"Translating {filtered.Count} candidate(s) without classification...";
+            var suggestions = await _aiGlossarySuggestionService.SuggestAsync(CurrentProject, config, filtered, provider);
+            GlossarySuggestions.Clear();
+            foreach (var suggestion in suggestions.OrderByDescending(suggestion => suggestion.OccurrenceCount).ThenBy(suggestion => suggestion.SourceText, StringComparer.Ordinal))
+            {
+                GlossarySuggestions.Add(new GlossarySuggestionRowViewModel(suggestion));
+            }
+
+            await SaveGlossarySuggestionsAsync();
+            GlossaryBuilderStatus = $"AI Glossary Builder returned {GlossarySuggestions.Count} suggestion(s).";
+        }
+        catch (Exception ex)
+        {
+            GlossaryBuilderStatus = "AI Glossary Builder failed.";
+            _projectDialogService.ShowError(ex.Message, "AI Glossary Builder Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task SuggestGlossarySuggestionsAsync()
+    {
+        await RefreshSelectedGlossarySuggestionsAsync(useAiClassification: true, title: "Suggest Glossary Suggestions");
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task RetryGlossarySuggestionsAsync()
+    {
+        await RefreshSelectedGlossarySuggestionsAsync(useAiClassification: GlossaryBuilderUseAiClassification, title: "Retry Glossary Suggestions");
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task ApproveGlossarySuggestionsAsync()
+    {
+        foreach (var suggestion in SelectedGlossarySuggestions())
+        {
+            suggestion.SetStatus(GlossarySuggestionStatus.Approved);
+        }
+
+        await SaveGlossarySuggestionsAsync();
+        GlossaryBuilderStatus = $"Approved {SelectedGlossarySuggestions().Count} selected suggestion(s).";
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task IgnoreGlossarySuggestionsAsync()
+    {
+        foreach (var suggestion in SelectedGlossarySuggestions())
+        {
+            suggestion.SetStatus(GlossarySuggestionStatus.Ignored);
+        }
+
+        await SaveGlossarySuggestionsAsync();
+        GlossaryBuilderStatus = $"Ignored {SelectedGlossarySuggestions().Count} selected suggestion(s).";
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task AddApprovedGlossarySuggestionsAsync()
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var approved = GlossaryRowsReadyForManualAdd()
+                .Where(row => !string.IsNullOrWhiteSpace(row.TargetText))
+                .ToList();
+
+            if (approved.Count == 0)
+            {
+                _projectDialogService.ShowInfo("Select at least one suggestion with target text before adding to the project dictionary.", "AI Glossary Builder");
+                return;
+            }
+
+            var entries = (await _dictionaryService.LoadProjectEntriesAsync(CurrentProject)).ToList();
+            var added = 0;
+            var conflicts = 0;
+            foreach (var row in approved)
+            {
+                var suggestion = row.ToSuggestion();
+                if (entries.Any(entry => string.Equals(entry.Source, row.SourceText, StringComparison.Ordinal)))
+                {
+                    row.SetStatus(GlossarySuggestionStatus.Conflict);
+                    conflicts++;
+                    continue;
+                }
+
+                entries.Add(new DictionaryEntry
+                {
+                    Source = row.SourceText.Trim(),
+                    Target = row.TargetText.Trim(),
+                    Type = MapGlossaryType(suggestion.Type),
+                    LockMode = MapGlossaryStrategy(suggestion.Strategy),
+                    Priority = Math.Max(0, suggestion.OccurrenceCount),
+                    IsEnabled = true,
+                    Note = string.IsNullOrWhiteSpace(row.Note)
+                        ? $"AI Glossary Builder occurrence count: {suggestion.OccurrenceCount}"
+                        : row.Note.Trim(),
+                    Scope = DictionaryScope.Project
+                });
+                added++;
+            }
+
+            await _dictionaryService.SaveProjectEntriesAsync(CurrentProject, entries);
+            await LoadDictionaryEntriesAsync();
+            await SaveGlossarySuggestionsAsync();
+            GlossaryBuilderStatus = $"Added {added} suggestion(s) to the project dictionary. {conflicts} conflict(s).";
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Add Glossary Suggestions Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task AddApprovedGlossarySuggestionsToCustomAsync()
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var approved = GlossaryRowsReadyForManualAdd()
+                .Where(row => !string.IsNullOrWhiteSpace(row.TargetText))
+                .ToList();
+
+            if (approved.Count == 0)
+            {
+                _projectDialogService.ShowInfo("Select at least one suggestion with target text before adding to a custom glossary.", "AI Glossary Builder");
+                return;
+            }
+
+            var name = SelectedCustomGlossary?.Name;
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                name = CustomGlossaryName;
+            }
+
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                name = _projectDialogService.ShowTextInput("Custom Glossary", "Glossary name", "Main Glossary");
+            }
+
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return;
+            }
+
+            var glossary = SelectedCustomGlossary?.Glossary ?? new CustomGlossary
+            {
+                ProjectId = CurrentProject.Metadata.Id.ToString("N"),
+                Name = name.Trim()
+            };
+            var entries = glossary.Entries.ToList();
+            var added = 0;
+            var updated = 0;
+
+            foreach (var row in approved)
+            {
+                var suggestion = row.ToSuggestion();
+                var rawText = row.SourceText.Trim();
+                var targetText = row.TargetText.Trim();
+                var tag = NormalizeCustomGlossaryTag(row.Tag, suggestion.Type, entries.Count + added + updated + 1);
+                var existingIndex = entries.FindIndex(entry => string.Equals(entry.RawText, rawText, StringComparison.Ordinal));
+                var entry = new CustomGlossaryEntry
+                {
+                    RawText = rawText,
+                    TargetText = targetText,
+                    Tag = tag
+                };
+
+                if (existingIndex >= 0)
+                {
+                    entries[existingIndex] = entries[existingIndex] with
+                    {
+                        TargetText = targetText,
+                        Tag = tag
+                    };
+                    updated++;
+                }
+                else
+                {
+                    entries.Add(entry);
+                    added++;
+                }
+
+                row.Tag = tag;
+            }
+
+            var saved = await _customGlossaryStore.SaveAsync(CurrentProject, glossary with
+            {
+                Name = name.Trim(),
+                Entries = entries
+            });
+            await SaveGlossarySuggestionsAsync();
+            await LoadCustomGlossariesAsync(saved.Id);
+            LoadCustomGlossaryEntries(saved);
+            GlossaryBuilderStatus = $"Added {added} and updated {updated} item(s) in custom glossary '{saved.Name}'.";
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Add Custom Glossary Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task CreateCustomGlossaryAsync()
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        var name = string.IsNullOrWhiteSpace(CustomGlossaryName) ? "Main Glossary" : CustomGlossaryName.Trim();
+        try
+        {
+            var saved = await _customGlossaryStore.SaveAsync(CurrentProject, new CustomGlossary
+            {
+                ProjectId = CurrentProject.Metadata.Id.ToString("N"),
+                Name = name
+            });
+            await LoadCustomGlossariesAsync(saved.Id);
+            GlossaryBuilderStatus = $"Created custom glossary '{saved.Name}'.";
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Create Custom Glossary Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task SaveSelectedCustomGlossaryAsync()
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        var glossary = SelectedCustomGlossary?.Glossary ?? new CustomGlossary
+        {
+            ProjectId = CurrentProject.Metadata.Id.ToString("N")
+        };
+        var name = string.IsNullOrWhiteSpace(CustomGlossaryName) ? "Custom Glossary" : CustomGlossaryName.Trim();
+
+        try
+        {
+            var entries = MergeCustomGlossaryEntries(CustomGlossaryEntries.Select(row => row.ToEntry()));
+            var saved = await _customGlossaryStore.SaveAsync(CurrentProject, glossary with
+            {
+                Name = name,
+                Entries = entries
+            });
+            await LoadCustomGlossariesAsync(saved.Id);
+            GlossaryBuilderStatus = $"Saved custom glossary '{saved.Name}' with {saved.Entries.Count} item(s).";
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Save Custom Glossary Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private void AddCustomGlossaryEntry()
+    {
+        var index = CustomGlossaryEntries.Count + 1;
+        CustomGlossaryEntries.Add(new CustomGlossaryEntryRowViewModel(new CustomGlossaryEntry
+        {
+            Tag = $"term{index}"
+        }));
+        GlossaryBuilderStatus = "Added an empty custom glossary row. Fill Raw, Target, Tag, then Save.";
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task DeleteSelectedCustomGlossaryEntriesAsync()
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        var selected = CustomGlossaryEntries.Where(entry => entry.IsSelected).ToArray();
+        if (selected.Length == 0)
+        {
+            _projectDialogService.ShowInfo("Select at least one custom glossary row first.", "Delete Custom Glossary Rows");
+            return;
+        }
+
+        if (!_projectDialogService.ShowConfirmation($"Delete {selected.Length} selected custom glossary row(s)?", "Delete Custom Glossary Rows"))
+        {
+            return;
+        }
+
+        foreach (var row in selected)
+        {
+            CustomGlossaryEntries.Remove(row);
+        }
+
+        await SaveSelectedCustomGlossaryAsync();
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task DeleteSelectedGlossarySuggestionsAsync()
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        var selected = SelectedGlossarySuggestions();
+        if (selected.Count == 0)
+        {
+            return;
+        }
+
+        if (!_projectDialogService.ShowConfirmation($"Delete {selected.Count} selected glossary suggestion(s)?", "Delete Glossary Suggestions"))
+        {
+            return;
+        }
+
+        foreach (var row in selected)
+        {
+            GlossarySuggestions.Remove(row);
+        }
+
+        await SaveGlossarySuggestionsAsync();
+        GlossaryBuilderStatus = $"Deleted {selected.Count} selected suggestion(s).";
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task DeleteSelectedCustomGlossaryAsync()
+    {
+        if (CurrentProject is null || SelectedCustomGlossary is null)
+        {
+            return;
+        }
+
+        var selected = SelectedCustomGlossary;
+        if (!_projectDialogService.ShowConfirmation($"Delete custom glossary '{selected.Name}'?", "Delete Custom Glossary"))
+        {
+            return;
+        }
+
+        await _customGlossaryStore.DeleteAsync(CurrentProject, selected.Id);
+        if (SelectedJobCustomGlossary is not null && string.Equals(SelectedJobCustomGlossary.Id, selected.Id, StringComparison.Ordinal))
+        {
+            SelectedJobCustomGlossary = null;
+        }
+
+        CustomGlossaryEntries.Clear();
+        await LoadCustomGlossariesAsync();
+        GlossaryBuilderStatus = $"Deleted custom glossary '{selected.Name}'.";
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task ClearGlossarySuggestionsAsync()
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        if (!_projectDialogService.ShowConfirmation("Clear AI Glossary Builder suggestions?", "Clear Glossary Suggestions"))
+        {
+            return;
+        }
+
+        GlossarySuggestions.Clear();
+        await _glossarySuggestionStore.ClearAsync(CurrentProject);
+        GlossaryBuilderStatus = "AI Glossary Builder suggestions cleared.";
     }
 
     [RelayCommand(CanExecute = nameof(HasCurrentProject))]
@@ -1610,6 +2475,49 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task AcceptAllReviewPatchesAsync()
+    {
+        if (CurrentProject is null || _openReviewChapter is null || ReviewPatches.Count == 0)
+        {
+            return;
+        }
+
+        if (!_projectDialogService.ShowConfirmation($"Apply all {ReviewPatches.Count} review patch(es) for this chapter?", "Apply All Review Patches"))
+        {
+            return;
+        }
+
+        var applied = 0;
+        var failed = new List<string>();
+        try
+        {
+            foreach (var patch in ReviewPatches.ToArray())
+            {
+                try
+                {
+                    await _reviewService.AcceptPatchAsync(CurrentProject, patch.Id);
+                    applied++;
+                }
+                catch (Exception ex)
+                {
+                    failed.Add($"{patch.Find}: {ex.Message}");
+                }
+            }
+
+            ReviewEditorText = await _reviewService.LoadDraftTextAsync(CurrentProject, _openReviewChapter.ChapterNumber);
+            await LoadReviewPatchesAsync(_openReviewChapter.ChapterNumber);
+            await LoadReviewVersionsAsync(_openReviewChapter.ChapterNumber);
+            ReviewPatchPreview = failed.Count == 0
+                ? $"Applied {applied} patch(es)."
+                : $"Applied {applied} patch(es). Failed {failed.Count}: {string.Join("; ", failed.Take(5))}";
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Apply All Review Patches Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
     private async Task RejectReviewPatchAsync()
     {
         if (CurrentProject is null || _openReviewChapter is null || SelectedReviewPatch is null)
@@ -1647,6 +2555,36 @@ public partial class MainWindowViewModel : ObservableObject
         catch (Exception ex)
         {
             _projectDialogService.ShowError(ex.Message, "Delete Review Patch Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task ClearReviewPatchesAsync()
+    {
+        if (CurrentProject is null || _openReviewChapter is null || ReviewPatches.Count == 0)
+        {
+            return;
+        }
+
+        if (!_projectDialogService.ShowConfirmation($"Clear all {ReviewPatches.Count} review patch(es) for this chapter?", "Clear Review Patches"))
+        {
+            return;
+        }
+
+        try
+        {
+            foreach (var patch in ReviewPatches.ToArray())
+            {
+                await _reviewService.DeletePatchAsync(CurrentProject, patch.Id);
+            }
+
+            ClearReviewPatchForm();
+            await LoadReviewPatchesAsync(_openReviewChapter.ChapterNumber);
+            ReviewPatchPreview = "All patches cleared.";
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Clear Review Patches Failed");
         }
     }
 
@@ -1820,10 +2758,13 @@ public partial class MainWindowViewModel : ObservableObject
 
         try
         {
-            var profile = SelectedProviderProfile?.Profile
+            var profile = SelectedAiReviewProviderProfile?.Profile
                 ?? throw new InvalidOperationException("Select a provider profile before running AI review.");
-            var key = _providerKeySelector.SelectKey(profile)
-                ?? throw new InvalidOperationException("No enabled provider key is available for this profile.");
+            var key = _providerKeySelector.SelectKey(profile);
+            if (ProviderProfileRuntimeOptions.IsApiKeyRequired(profile) && key is null)
+            {
+                throw new InvalidOperationException("No enabled provider key is available for this profile.");
+            }
             var provider = _providerResolver.Resolve(profile);
             AiReviewStatus = "AI review running...";
 
@@ -1874,6 +2815,30 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
+    private void SelectExportCoverImage()
+    {
+        var path = _projectDialogService.ShowOpenCoverImageDialog();
+
+        if (path is not null)
+        {
+            ExportEpubCoverImagePath = path;
+            ExportEpubIncludeCover = true;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task ExportAsync()
+    {
+        if (string.Equals(SelectedExportFormat, "EPUB", StringComparison.OrdinalIgnoreCase))
+        {
+            await ExportEpubAsync();
+            return;
+        }
+
+        await ExportTxtAsync();
+    }
+
     [RelayCommand(CanExecute = nameof(HasCurrentProject))]
     private async Task ExportTxtAsync()
     {
@@ -1918,7 +2883,18 @@ public partial class MainWindowViewModel : ObservableObject
             var result = await _epubExportService.ExportAsync(CurrentProject, new EpubExportOptions
             {
                 TargetFilePath = epubPath,
-                IncludeCoverIfValid = ExportEpubIncludeCover
+                Scope = ExportAllTranslated ? TextExportScope.AllTranslated : TextExportScope.ApprovedOnly,
+                IncludeCoverIfValid = ExportEpubIncludeCover,
+                CoverImagePath = string.IsNullOrWhiteSpace(ExportEpubCoverImagePath) ? null : ExportEpubCoverImagePath,
+                BookTitle = string.IsNullOrWhiteSpace(ExportEpubBookTitle) ? null : ExportEpubBookTitle,
+                Author = string.IsNullOrWhiteSpace(ExportEpubAuthor) ? null : ExportEpubAuthor,
+                Translator = string.IsNullOrWhiteSpace(ExportEpubTranslator) ? null : ExportEpubTranslator,
+                Language = string.IsNullOrWhiteSpace(ExportEpubLanguage) ? null : ExportEpubLanguage,
+                Description = string.IsNullOrWhiteSpace(ExportEpubDescription) ? null : ExportEpubDescription,
+                ChapterTitleMode = MapEpubTitleMode(SelectedExportChapterTitleMode),
+                ChapterTitlePattern = ExportEpubChapterTitlePattern,
+                RemoveFirstLineWhenUsedAsTitle = ExportEpubRemoveFirstLineWhenUsedAsTitle,
+                IncludeEpub3Navigation = true
             });
 
             ExportResultText = $"Exported EPUB for {result.ChapterCount} chapter(s).{Environment.NewLine}{string.Join(Environment.NewLine, result.ExportedFiles)}";
@@ -1934,6 +2910,51 @@ public partial class MainWindowViewModel : ObservableObject
         {
             _projectDialogService.ShowError(ex.Message, "EPUB Export Failed");
         }
+    }
+
+    private void PopulateExportMetadataDefaults()
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(ExportEpubBookTitle))
+        {
+            ExportEpubBookTitle = CurrentProject.Metadata.Title;
+        }
+
+        if (string.IsNullOrWhiteSpace(ExportEpubAuthor))
+        {
+            ExportEpubAuthor = CurrentProject.Metadata.Author;
+        }
+
+        if (string.IsNullOrWhiteSpace(ExportEpubTranslator))
+        {
+            ExportEpubTranslator = CurrentProject.Metadata.Translator;
+        }
+
+        if (string.IsNullOrWhiteSpace(ExportEpubLanguage))
+        {
+            ExportEpubLanguage = string.IsNullOrWhiteSpace(CurrentProject.Metadata.TargetLanguage)
+                ? "vi-VN"
+                : CurrentProject.Metadata.TargetLanguage;
+        }
+
+        if (string.IsNullOrWhiteSpace(ExportEpubDescription))
+        {
+            ExportEpubDescription = CurrentProject.Metadata.Description;
+        }
+    }
+
+    private static EpubChapterTitleMode MapEpubTitleMode(string value)
+    {
+        return value switch
+        {
+            "First line" => EpubChapterTitleMode.FirstLine,
+            "Pattern" => EpubChapterTitleMode.Pattern,
+            _ => EpubChapterTitleMode.ReviewTitle
+        };
     }
 
     [RelayCommand]
@@ -1971,13 +2992,13 @@ public partial class MainWindowViewModel : ObservableObject
         {
             var (profile, promptProfile) = await ResolveTranslationConfigurationAsync();
             var existingJobs = await _translationJobService.LoadJobsAsync(CurrentProject);
-            if (HasExistingActiveOrCompletedTranslateJob(existingJobs, chapter.SourceFilePath))
+            if (HasExistingActiveOrCompletedTranslateJob(existingJobs, chapter.SourceFilePath, profile, promptProfile))
             {
-                _projectDialogService.ShowInfo("A pending, running, paused, failed, or completed translate job already exists for this chapter.", "Create Translate Job");
+                _projectDialogService.ShowInfo("A pending, running, paused, failed, or completed translate job already exists for this chapter with the same provider and prompt profile.", "Create Translate Job");
                 return;
             }
 
-            var job = await _translationJobService.CreateTranslateJobAsync(CurrentProject, chapter.SourceFilePath, profile, promptProfile);
+            var job = await _translationJobService.CreateTranslateJobAsync(CurrentProject, chapter.SourceFilePath, profile, promptProfile, CreateSegmentSettings(), CreateJobExecutionOptions());
             Jobs.Insert(0, new JobRowViewModel(job));
             NavigateTo("Jobs");
         }
@@ -2016,22 +3037,14 @@ public partial class MainWindowViewModel : ObservableObject
 
             var existingJobs = await _translationJobService.LoadJobsAsync(CurrentProject);
             var skippedExisting = 0;
-            var skippedMissingPlan = 0;
             var failed = new List<string>();
             var includedChapterPaths = new List<string>();
 
             foreach (var chapter in selectedChapters)
             {
-                if (HasExistingActiveOrCompletedTranslateJob(existingJobs, chapter.SourceFilePath))
+                if (HasExistingActiveOrCompletedTranslateJob(existingJobs, chapter.SourceFilePath, profile, promptProfile))
                 {
                     skippedExisting++;
-                    continue;
-                }
-
-                var plan = await _segmentService.LoadPlanAsync(CurrentProject, chapter.SourceFilePath);
-                if (plan is null)
-                {
-                    skippedMissingPlan++;
                     continue;
                 }
 
@@ -2042,7 +3055,7 @@ public partial class MainWindowViewModel : ObservableObject
             {
                 try
                 {
-                    _ = await _translationJobService.CreateTranslateJobAsync(CurrentProject, includedChapterPaths, profile, promptProfile);
+                    _ = await _translationJobService.CreateTranslateJobAsync(CurrentProject, includedChapterPaths, profile, promptProfile, CreateSegmentSettings(), CreateJobExecutionOptions());
                 }
                 catch (Exception ex)
                 {
@@ -2053,7 +3066,7 @@ public partial class MainWindowViewModel : ObservableObject
             await LoadJobsAsync();
             NavigateTo("Jobs");
 
-            var message = $"Created {(includedChapterPaths.Count > 0 && failed.Count == 0 ? 1 : 0)} translate job for {includedChapterPaths.Count} chapter(s). Skipped {skippedExisting} chapter(s) with existing jobs and {skippedMissingPlan} chapter(s) without current segment plans.";
+            var message = $"Created {(includedChapterPaths.Count > 0 && failed.Count == 0 ? 1 : 0)} translate job for {includedChapterPaths.Count} chapter(s). Skipped {skippedExisting} chapter(s) with existing jobs for the same provider and prompt profile. Segment plans are generated automatically as part of the job.";
             if (failed.Count > 0)
             {
                 message += $"{Environment.NewLine}{Environment.NewLine}Failures:{Environment.NewLine}{string.Join(Environment.NewLine, failed.Take(10))}";
@@ -2079,6 +3092,8 @@ public partial class MainWindowViewModel : ObservableObject
         {
             var updatedJob = await _translationJobService.RunJobAsync(CurrentProject, job.Id);
             ReplaceJobRow(updatedJob);
+            LoadJobItems(updatedJob);
+            await RefreshReviewQueueForCompletedJobAsync(updatedJob);
         }
         catch (Exception ex)
         {
@@ -2098,6 +3113,7 @@ public partial class MainWindowViewModel : ObservableObject
         {
             var updatedJob = await _translationJobService.PauseJobAsync(CurrentProject, job.Id);
             ReplaceJobRow(updatedJob);
+            LoadJobItems(updatedJob);
         }
         catch (Exception ex)
         {
@@ -2117,6 +3133,8 @@ public partial class MainWindowViewModel : ObservableObject
         {
             var updatedJob = await _translationJobService.ResumeJobAsync(CurrentProject, job.Id);
             ReplaceJobRow(updatedJob);
+            LoadJobItems(updatedJob);
+            await RefreshReviewQueueForCompletedJobAsync(updatedJob);
         }
         catch (Exception ex)
         {
@@ -2136,6 +3154,7 @@ public partial class MainWindowViewModel : ObservableObject
         {
             var updatedJob = await _translationJobService.CancelJobAsync(CurrentProject, job.Id);
             ReplaceJobRow(updatedJob);
+            LoadJobItems(updatedJob);
         }
         catch (Exception ex)
         {
@@ -2155,11 +3174,44 @@ public partial class MainWindowViewModel : ObservableObject
         {
             await _translationJobService.DeleteJobAsync(CurrentProject, job.Id);
             Jobs.Remove(job);
+            if (SelectedJob?.Id == job.Id)
+            {
+                SelectedJob = Jobs.FirstOrDefault();
+                if (SelectedJob is null)
+                {
+                    JobChapterProgress.Clear();
+                    JobItems.Clear();
+                    JobItemStatus = "Select a job to inspect segment progress.";
+                }
+            }
             _projectDialogService.ShowInfo("Deleted the translation job and its generated segment output.", "Delete Job");
         }
         catch (Exception ex)
         {
             _projectDialogService.ShowError(ex.Message, "Delete Job Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private void OpenJobItemOutput(JobItemRowViewModel? item)
+    {
+        if (item is null || string.IsNullOrWhiteSpace(item.OutputPath) || !File.Exists(item.OutputPath))
+        {
+            _projectDialogService.ShowInfo("This segment does not have translated output yet.", "Open Segment Output");
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = item.OutputPath,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Open Segment Output Failed");
         }
     }
 
@@ -2361,17 +3413,8 @@ public partial class MainWindowViewModel : ObservableObject
             var result = await _chapterService.AutoProcessChaptersAsync(CurrentProject);
             await LoadChapterCatalogAsync();
 
-            var segmentPlansCreated = 0;
-            var segmentSettings = CreateSegmentSettings();
-
-            foreach (var chapter in Chapters.ToList())
-            {
-                await _segmentService.CreatePlanAsync(CurrentProject, chapter.SourceFilePath, segmentSettings);
-                segmentPlansCreated++;
-            }
-
             _projectDialogService.ShowInfo(
-                $"Processed {result.FinalChapterCount} chapter file(s). Split {result.MergedFilesSplit} merged file(s), created {result.CreatedChapterFiles} chapter file(s), renamed {result.RenamedChapterFiles} file(s), and generated {segmentPlansCreated} segment plan(s).",
+                $"Processed {result.FinalChapterCount} chapter file(s). Split {result.MergedFilesSplit} merged file(s), created {result.CreatedChapterFiles} chapter file(s), and renamed {result.RenamedChapterFiles} file(s). Translation jobs will generate segment plans automatically.",
                 "Auto Process Chapters");
         }
         catch (Exception ex)
@@ -2397,6 +3440,40 @@ public partial class MainWindowViewModel : ObservableObject
         catch (Exception ex)
         {
             _projectDialogService.ShowError(ex.Message, "Split Chapter Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task SplitChapterByPatternAsync(ChapterRowViewModel? chapter)
+    {
+        if (CurrentProject is null || chapter is null)
+        {
+            return;
+        }
+
+        var pattern = _projectDialogService.ShowTextInput(
+            "Split Chapter By Pattern",
+            "Heading regex pattern",
+            DefaultChapterSplitPattern,
+            isMultiline: true);
+        if (string.IsNullOrWhiteSpace(pattern))
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await _chapterService.SplitMergedChapterByPatternAsync(CurrentProject, chapter.SourceFilePath, pattern);
+            await LoadChapterCatalogAsync();
+            _projectDialogService.ShowInfo(
+                result.CreatedChapters.Count == 0
+                    ? "Pattern did not find more than one chapter heading."
+                    : $"Created {result.CreatedChapters.Count} chapter file(s). Original file backup: {result.OriginalFilePath}",
+                "Split Chapter By Pattern");
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Split Chapter By Pattern Failed");
         }
     }
 
@@ -2475,47 +3552,33 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(HasCurrentProject))]
-    private async Task CreateSegmentPlanAsync(ChapterRowViewModel? chapter)
+    private async Task PreviewJobSegmentsAsync()
     {
-        if (CurrentProject is null || chapter is null)
+        if (CurrentProject is null)
         {
             return;
         }
 
         try
         {
+            if (Chapters.Count == 0)
+            {
+                await LoadChapterCatalogAsync();
+            }
+
+            var chapter = Chapters.FirstOrDefault(chapter => chapter.IsSelected) ?? Chapters.FirstOrDefault();
+            if (chapter is null)
+            {
+                _projectDialogService.ShowInfo("Import or process chapters before previewing job segments.", "Segment Preview");
+                return;
+            }
+
             var plan = await _segmentService.CreatePlanAsync(CurrentProject, chapter.SourceFilePath, CreateSegmentSettings());
             ShowSegmentPlan(chapter, plan);
         }
         catch (Exception ex)
         {
-            _projectDialogService.ShowError(ex.Message, "Create Segment Plan Failed");
-        }
-    }
-
-    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
-    private async Task LoadSegmentPlanAsync(ChapterRowViewModel? chapter)
-    {
-        if (CurrentProject is null || chapter is null)
-        {
-            return;
-        }
-
-        try
-        {
-            var plan = await _segmentService.LoadPlanAsync(CurrentProject, chapter.SourceFilePath);
-
-            if (plan is null)
-            {
-                _projectDialogService.ShowInfo("No current segment plan was found for this chapter.", "Load Segment Plan");
-                return;
-            }
-
-            ShowSegmentPlan(chapter, plan);
-        }
-        catch (Exception ex)
-        {
-            _projectDialogService.ShowError(ex.Message, "Load Segment Plan Failed");
+            _projectDialogService.ShowError(ex.Message, "Segment Preview Failed");
         }
     }
 
@@ -2543,13 +3606,30 @@ public partial class MainWindowViewModel : ObservableObject
         return (profile, promptProfile);
     }
 
-    private static bool HasExistingActiveOrCompletedTranslateJob(IReadOnlyList<AITranslateStudio.Core.Jobs.TranslationJob> jobs, string chapterSourceFilePath)
+    private static bool HasExistingActiveOrCompletedTranslateJob(
+        IReadOnlyList<AITranslateStudio.Core.Jobs.TranslationJob> jobs,
+        string chapterSourceFilePath,
+        AITranslateStudio.Core.Providers.ProviderProfile providerProfile,
+        PromptProfile promptProfile)
     {
         var fullPath = Path.GetFullPath(chapterSourceFilePath);
         return jobs.Any(job =>
             job.JobType == AITranslateStudio.Core.Jobs.TranslationJobType.Translate
             && job.Status != AITranslateStudio.Core.Jobs.TranslationJobStatus.Cancelled
+            && IsSameTranslationConfig(job, providerProfile, promptProfile)
             && GetJobChapterPaths(job).Any(path => string.Equals(Path.GetFullPath(path), fullPath, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private static bool IsSameTranslationConfig(
+        AITranslateStudio.Core.Jobs.TranslationJob job,
+        AITranslateStudio.Core.Providers.ProviderProfile providerProfile,
+        PromptProfile promptProfile)
+    {
+        return job.ProviderProfile.Id == providerProfile.Id
+            && job.PromptProfile.Id == promptProfile.Id
+            && string.Equals(job.ProviderProfile.ProviderId, providerProfile.ProviderId, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(job.ProviderProfile.ModelId, providerProfile.ModelId, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(job.ProviderProfile.SettingsJson, providerProfile.SettingsJson, StringComparison.Ordinal);
     }
 
     private static IReadOnlyList<string> GetJobChapterPaths(AITranslateStudio.Core.Jobs.TranslationJob job)
@@ -2560,6 +3640,16 @@ public partial class MainWindowViewModel : ObservableObject
         }
 
         return string.IsNullOrWhiteSpace(job.ChapterSourceFilePath) ? [] : [job.ChapterSourceFilePath];
+    }
+
+    private async Task RefreshReviewQueueForCompletedJobAsync(AITranslateStudio.Core.Jobs.TranslationJob job)
+    {
+        if (CurrentProject is null || job.Status != AITranslateStudio.Core.Jobs.TranslationJobStatus.Completed)
+        {
+            return;
+        }
+
+        await LoadReviewQueueAsync();
     }
 
     private SegmentSettings CreateSegmentSettings()
@@ -2573,6 +3663,25 @@ public partial class MainWindowViewModel : ObservableObject
         };
     }
 
+    private AITranslateStudio.Core.Jobs.JobExecutionOptions CreateJobExecutionOptions()
+    {
+        return new AITranslateStudio.Core.Jobs.JobExecutionOptions
+        {
+            TimeoutSeconds = Math.Clamp(JobTimeoutSeconds, 1, 3600),
+            RetryCount = Math.Clamp(JobRetryCount, 1, 20),
+            SpeedMode = string.IsNullOrWhiteSpace(SelectedJobSpeedMode) ? "Safe sequential" : SelectedJobSpeedMode,
+            EnableApiRateLimit = JobEnableApiRateLimit,
+            RequestsPerMinute = Math.Max(0, JobRequestsPerMinute),
+            TokensPerMinute = Math.Max(0, JobTokensPerMinute),
+            RequestsPerDay = Math.Max(0, JobRequestsPerDay),
+            EnablePreTranslationGlossary = JobEnablePreTranslationGlossary && SelectedJobCustomGlossary is not null,
+            PreTranslationGlossaryId = SelectedJobCustomGlossary?.Id,
+            PreTranslationGlossaryName = SelectedJobCustomGlossary?.Name,
+            ReplaceGlossaryRawWithTags = JobReplaceGlossaryRawWithTags,
+            RestoreGlossaryTagsAfterTranslation = JobRestoreGlossaryTagsAfterTranslation
+        };
+    }
+
     private void ShowSegmentPlan(ChapterRowViewModel chapter, SegmentPlan plan)
     {
         Segments.Clear();
@@ -2582,7 +3691,7 @@ public partial class MainWindowViewModel : ObservableObject
             Segments.Add(new SegmentRowViewModel(segment));
         }
 
-        SegmentPreviewHeader = $"{chapter.Number} - {chapter.Title} ({plan.Segments.Count} segments)";
+        SegmentPreviewHeader = $"Job preview: {chapter.Number} - {chapter.Title} ({plan.Segments.Count} segments)";
         OnPropertyChanged(nameof(SegmentPreviewVisibility));
     }
 
@@ -2610,6 +3719,8 @@ public partial class MainWindowViewModel : ObservableObject
 
         OnPropertyChanged(nameof(ChapterWarningsVisibility));
         OnPropertyChanged(nameof(ChapterEmptyVisibility));
+        OnPropertyChanged(nameof(JobSetupChapterVisibility));
+        OnPropertyChanged(nameof(JobSetupEmptyVisibility));
         OnPropertyChanged(nameof(SegmentPreviewVisibility));
     }
 
@@ -2658,6 +3769,8 @@ public partial class MainWindowViewModel : ObservableObject
     private async Task LoadProviderProfilesAsync()
     {
         var previousSelection = SelectedProviderProfile?.ProfileId;
+        var previousGlossarySelection = SelectedGlossaryProviderProfile?.ProfileId;
+        var previousAiReviewSelection = SelectedAiReviewProviderProfile?.ProfileId;
         ProviderProfiles.Clear();
 
         foreach (var profile in await _providerProfileService.LoadProfilesAsync())
@@ -2667,6 +3780,40 @@ public partial class MainWindowViewModel : ObservableObject
 
         SelectedProviderProfile = ProviderProfiles.FirstOrDefault(profile => profile.ProfileId == previousSelection)
             ?? ProviderProfiles.FirstOrDefault();
+        SelectedGlossaryProviderProfile = ProviderProfiles.FirstOrDefault(profile => profile.ProfileId == previousGlossarySelection)
+            ?? SelectedProviderProfile;
+        SelectedAiReviewProviderProfile = ProviderProfiles.FirstOrDefault(profile => profile.ProfileId == previousAiReviewSelection)
+            ?? SelectedProviderProfile;
+        if (ManagedProviderProfile?.ProfileId is Guid managedProfileId)
+        {
+            RefreshManagedProviderAfterProfileReload(managedProfileId);
+        }
+    }
+
+    private void RefreshManagedProviderAfterProfileReload(Guid profileId)
+    {
+        var reloadedProfile = ProviderProfiles.FirstOrDefault(profile => profile.ProfileId == profileId);
+        if (ManagedProviderProfile?.ProfileId == profileId)
+        {
+            ManagedProviderProfile = reloadedProfile;
+        }
+
+        RefreshProviderKeys(reloadedProfile?.Profile);
+    }
+
+    private void RefreshProviderKeys(AITranslateStudio.Core.Providers.ProviderProfile? profile = null)
+    {
+        ProviderKeys.Clear();
+        profile ??= ManagedProviderProfile?.Profile;
+        if (profile is null)
+        {
+            return;
+        }
+
+        foreach (var key in profile.KeyPool.OrderBy(key => key.Priority).ThenBy(key => key.DisplayName, StringComparer.OrdinalIgnoreCase))
+        {
+            ProviderKeys.Add(new ProviderKeyRowViewModel(profile.Id, profile.Name, key));
+        }
     }
 
     private async Task LoadPromptProfilesAsync()
@@ -2704,15 +3851,21 @@ public partial class MainWindowViewModel : ObservableObject
     private void ReplaceJobRow(AITranslateStudio.Core.Jobs.TranslationJob job)
     {
         var existing = Jobs.FirstOrDefault(row => row.Id == job.Id);
+        var row = new JobRowViewModel(job);
 
         if (existing is not null)
         {
             var index = Jobs.IndexOf(existing);
-            Jobs[index] = new JobRowViewModel(job);
+            Jobs[index] = row;
+            if (SelectedJob?.Id == job.Id)
+            {
+                SelectedJob = row;
+            }
             return;
         }
 
-        Jobs.Insert(0, new JobRowViewModel(job));
+        Jobs.Insert(0, row);
+        SelectedJob = row;
     }
 
     private async Task LoadJobsAsync()
@@ -2722,12 +3875,73 @@ public partial class MainWindowViewModel : ObservableObject
             return;
         }
 
+        var selectedJobId = SelectedJob?.Id;
         Jobs.Clear();
 
         foreach (var job in await _translationJobService.LoadJobsAsync(CurrentProject))
         {
             Jobs.Add(new JobRowViewModel(job));
         }
+
+        SelectedJob = Jobs.FirstOrDefault(job => job.Id == selectedJobId) ?? Jobs.FirstOrDefault();
+        if (SelectedJob is null)
+        {
+            JobItems.Clear();
+            JobChapterProgress.Clear();
+            JobItemStatus = "No translation jobs yet.";
+        }
+    }
+
+    private async Task LoadSelectedJobItemsAsync(JobRowViewModel? job)
+    {
+        if (CurrentProject is null || job is null)
+        {
+            JobItems.Clear();
+            JobChapterProgress.Clear();
+            JobItemStatus = "Select a job to inspect segment progress.";
+            return;
+        }
+
+        try
+        {
+            var loadedJob = await _translationJobService.LoadJobAsync(CurrentProject, job.Id);
+            if (loadedJob is null)
+            {
+                JobItems.Clear();
+                JobChapterProgress.Clear();
+                JobItemStatus = "Selected job was not found.";
+                return;
+            }
+
+            LoadJobItems(loadedJob);
+        }
+        catch (Exception ex)
+        {
+            JobItemStatus = $"Could not load job progress: {ex.Message}";
+        }
+    }
+
+    private void LoadJobItems(AITranslateStudio.Core.Jobs.TranslationJob job)
+    {
+        JobChapterProgress.Clear();
+        foreach (var group in job.Items
+            .GroupBy(item => string.IsNullOrWhiteSpace(item.ChapterSourceFilePath) ? job.ChapterSourceFilePath : item.ChapterSourceFilePath)
+            .OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            JobChapterProgress.Add(new JobChapterProgressRowViewModel(group.Key, group.ToArray()));
+        }
+
+        JobItems.Clear();
+        foreach (var item in job.Items
+            .OrderBy(item => item.ChapterSourceFilePath, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.SegmentIndex))
+        {
+            JobItems.Add(new JobItemRowViewModel(item));
+        }
+
+        JobItemStatus = job.Items.Count == 0
+            ? "This job has no segment items yet. Run it once to generate job-owned segment plans."
+            : $"{job.CompletedSegments}/{job.TotalSegments} segment(s) completed, {job.FailedSegments} failed.";
     }
 
     private async Task LoadDictionaryEntriesAsync()
@@ -3197,6 +4411,237 @@ public partial class MainWindowViewModel : ObservableObject
         DictionaryPriority = 0;
         DictionaryIsEnabled = true;
         DictionaryNote = string.Empty;
+    }
+
+    private IReadOnlyList<GlossarySuggestionRowViewModel> SelectedGlossarySuggestions()
+    {
+        return GlossarySuggestions.Where(suggestion => suggestion.IsSelected).ToArray();
+    }
+
+    private IReadOnlyList<GlossarySuggestionRowViewModel> GlossaryRowsReadyForManualAdd()
+    {
+        var selected = SelectedGlossarySuggestions();
+        return selected.Count > 0
+            ? selected
+            : GlossarySuggestions.Where(row => !string.IsNullOrWhiteSpace(row.TargetText)).ToArray();
+    }
+
+    private async Task RefreshSelectedGlossarySuggestionsAsync(bool useAiClassification, string title)
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        var selected = SelectedGlossarySuggestions();
+        if (selected.Count == 0)
+        {
+            _projectDialogService.ShowInfo("Select at least one glossary suggestion first.", title);
+            return;
+        }
+
+        try
+        {
+            var provider = SelectedGlossaryProviderProfile?.Profile
+                ?? throw new InvalidOperationException("Select a real provider profile before refreshing glossary suggestions.");
+
+            if (string.Equals(provider.ProviderId, "mock.ai", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Select a real provider profile before refreshing glossary suggestions.");
+            }
+
+            var config = new GlossaryBuildJobConfig
+            {
+                ProjectId = CurrentProject.Metadata.Id.ToString("N"),
+                BatchSize = Math.Max(1, GlossaryBuilderBatchSize),
+                MaxCandidates = selected.Count,
+                UseAiClassification = useAiClassification
+            };
+            var candidates = selected
+                .Select(row => row.ToSuggestion())
+                .Select(suggestion => new PhraseCandidate
+                {
+                    ProjectId = config.ProjectId,
+                    SourceText = suggestion.SourceText,
+                    OccurrenceCount = suggestion.OccurrenceCount,
+                    PhraseLength = suggestion.SourceText.Length,
+                    SampleContexts = suggestion.SampleContexts
+                })
+                .ToArray();
+
+            GlossaryBuilderStatus = useAiClassification
+                ? $"Classifying {selected.Count} selected suggestion(s)..."
+                : $"Retrying translation for {selected.Count} selected suggestion(s)...";
+            var refreshed = await _aiGlossarySuggestionService.SuggestAsync(CurrentProject, config, candidates, provider);
+            foreach (var suggestion in refreshed)
+            {
+                var row = GlossarySuggestions.FirstOrDefault(existing => string.Equals(existing.SourceText, suggestion.SourceText, StringComparison.Ordinal));
+                row?.ReplaceSuggestion(suggestion);
+            }
+
+            await SaveGlossarySuggestionsAsync();
+            GlossaryBuilderStatus = $"Refreshed {refreshed.Count} selected suggestion(s).";
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, $"{title} Failed");
+        }
+    }
+
+    private async Task LoadGlossarySuggestionsAsync()
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        var suggestions = await _glossarySuggestionStore.LoadAsync(CurrentProject);
+        GlossarySuggestions.Clear();
+        foreach (var suggestion in suggestions.OrderByDescending(suggestion => suggestion.OccurrenceCount).ThenBy(suggestion => suggestion.SourceText, StringComparer.Ordinal))
+        {
+            GlossarySuggestions.Add(new GlossarySuggestionRowViewModel(suggestion));
+        }
+
+        GlossaryBuilderStatus = suggestions.Count == 0
+            ? "AI Glossary Builder is ready."
+            : $"Loaded {suggestions.Count} saved glossary suggestion(s).";
+    }
+
+    private async Task SaveGlossarySuggestionsAsync()
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        await _glossarySuggestionStore.SaveAsync(CurrentProject, GlossarySuggestions.Select(row => row.ToSuggestion()).ToArray());
+    }
+
+    private async Task LoadCustomGlossariesAsync(string? selectGlossaryId = null)
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        var glossaries = await _customGlossaryStore.LoadAllAsync(CurrentProject);
+        var selectedId = selectGlossaryId ?? SelectedCustomGlossary?.Id ?? SelectedJobCustomGlossary?.Id;
+        CustomGlossaries.Clear();
+        foreach (var glossary in glossaries)
+        {
+            CustomGlossaries.Add(new CustomGlossaryRowViewModel(glossary));
+        }
+
+        SelectedCustomGlossary = CustomGlossaries.FirstOrDefault(glossary => string.Equals(glossary.Id, selectedId, StringComparison.Ordinal))
+            ?? CustomGlossaries.FirstOrDefault();
+        SelectedJobCustomGlossary = CustomGlossaries.FirstOrDefault(glossary => string.Equals(glossary.Id, selectedId, StringComparison.Ordinal))
+            ?? SelectedCustomGlossary;
+        if (SelectedCustomGlossary is not null)
+        {
+            CustomGlossaryName = SelectedCustomGlossary.Name;
+        }
+
+        LoadCustomGlossaryEntries(SelectedCustomGlossary?.Glossary);
+    }
+
+    private void LoadCustomGlossaryEntries(CustomGlossary? glossary)
+    {
+        CustomGlossaryEntries.Clear();
+        if (glossary is null)
+        {
+            return;
+        }
+
+        foreach (var entry in glossary.Entries.OrderBy(entry => entry.RawText, StringComparer.Ordinal))
+        {
+            CustomGlossaryEntries.Add(new CustomGlossaryEntryRowViewModel(entry));
+        }
+    }
+
+    private static IReadOnlyList<CustomGlossaryEntry> MergeCustomGlossaryEntries(IEnumerable<CustomGlossaryEntry> entries)
+    {
+        var merged = new Dictionary<string, CustomGlossaryEntry>(StringComparer.Ordinal);
+        foreach (var entry in entries)
+        {
+            if (string.IsNullOrWhiteSpace(entry.RawText))
+            {
+                continue;
+            }
+
+            merged[entry.RawText.Trim()] = entry with
+            {
+                RawText = entry.RawText.Trim(),
+                TargetText = entry.TargetText.Trim(),
+                Tag = entry.Tag.Trim()
+            };
+        }
+
+        return merged.Values.OrderBy(entry => entry.RawText, StringComparer.Ordinal).ToArray();
+    }
+
+    private static string NormalizeCustomGlossaryTag(string tag, GlossaryEntryType type, int index)
+    {
+        var normalized = new string((tag ?? string.Empty).Trim().Where(character => char.IsLetterOrDigit(character) || character is '_' or '-').ToArray());
+        if (!string.IsNullOrWhiteSpace(normalized))
+        {
+            return normalized;
+        }
+
+        var prefix = type switch
+        {
+            GlossaryEntryType.CharacterName => "mainchar",
+            GlossaryEntryType.Location => "location",
+            GlossaryEntryType.Organization => "org",
+            GlossaryEntryType.SkillOrTechnique => "skill",
+            GlossaryEntryType.CultivationTerm or GlossaryEntryType.RealmOrLevel => "term",
+            GlossaryEntryType.TitleOrHonorific => "title",
+            GlossaryEntryType.PronounOrAddressing => "pronoun",
+            _ => "term"
+        };
+
+        return $"{prefix}{Math.Max(1, index)}";
+    }
+
+    private static DictionaryEntryType MapGlossaryType(GlossaryEntryType type)
+    {
+        return type switch
+        {
+            GlossaryEntryType.CharacterName => DictionaryEntryType.Character,
+            GlossaryEntryType.Location => DictionaryEntryType.Place,
+            GlossaryEntryType.Organization => DictionaryEntryType.Faction,
+            GlossaryEntryType.SkillOrTechnique => DictionaryEntryType.Skill,
+            GlossaryEntryType.CultivationTerm or GlossaryEntryType.RealmOrLevel => DictionaryEntryType.Cultivation,
+            GlossaryEntryType.TitleOrHonorific => DictionaryEntryType.Title,
+            GlossaryEntryType.PronounOrAddressing => DictionaryEntryType.Pronoun,
+            GlossaryEntryType.Ignore => DictionaryEntryType.DoNotTranslate,
+            _ => DictionaryEntryType.GeneralTerm
+        };
+    }
+
+    private static GlossaryEntryType MapDictionaryTypeToGlossaryType(DictionaryEntryType type)
+    {
+        return type switch
+        {
+            DictionaryEntryType.Character => GlossaryEntryType.CharacterName,
+            DictionaryEntryType.Place => GlossaryEntryType.Location,
+            DictionaryEntryType.Faction => GlossaryEntryType.Organization,
+            DictionaryEntryType.Skill => GlossaryEntryType.SkillOrTechnique,
+            DictionaryEntryType.Cultivation => GlossaryEntryType.CultivationTerm,
+            DictionaryEntryType.Title => GlossaryEntryType.TitleOrHonorific,
+            DictionaryEntryType.Pronoun => GlossaryEntryType.PronounOrAddressing,
+            DictionaryEntryType.DoNotTranslate => GlossaryEntryType.Ignore,
+            _ => GlossaryEntryType.Unknown
+        };
+    }
+
+    private static global::AITranslateStudio.Core.Dictionaries.DictionaryLockMode MapGlossaryStrategy(GlossaryStrategy strategy)
+    {
+        return strategy switch
+        {
+            GlossaryStrategy.ProtectThenReplace => global::AITranslateStudio.Core.Dictionaries.DictionaryLockMode.Token,
+            GlossaryStrategy.ReplaceBeforeTranslate => global::AITranslateStudio.Core.Dictionaries.DictionaryLockMode.DirectReplace,
+            _ => global::AITranslateStudio.Core.Dictionaries.DictionaryLockMode.HintOnly
+        };
     }
 
     private static string SanitizeExportFileName(string value)

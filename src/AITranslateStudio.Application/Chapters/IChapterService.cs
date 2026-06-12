@@ -10,6 +10,8 @@ public interface IChapterService
 
     Task<SplitMergedChapterResult> SplitMergedChapterAsync(ProjectWorkspace workspace, string sourceFilePath, CancellationToken cancellationToken = default);
 
+    Task<SplitMergedChapterResult> SplitMergedChapterByPatternAsync(ProjectWorkspace workspace, string sourceFilePath, string headingPattern, CancellationToken cancellationToken = default);
+
     Task RenameChapterAsync(ProjectWorkspace workspace, string sourceFilePath, string title, CancellationToken cancellationToken = default);
 
     Task ReorderChapterAsync(ProjectWorkspace workspace, string sourceFilePath, int chapterNumber, CancellationToken cancellationToken = default);

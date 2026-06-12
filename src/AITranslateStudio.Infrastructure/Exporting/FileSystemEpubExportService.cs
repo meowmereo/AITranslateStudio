@@ -22,17 +22,20 @@ public sealed partial class FileSystemEpubExportService : IEpubExportService
     public async Task<TextExportResult> ExportAsync(ProjectWorkspace workspace, EpubExportOptions options, CancellationToken cancellationToken = default)
     {
         var chapters = (await _reviewService.LoadReviewQueueAsync(workspace, cancellationToken).ConfigureAwait(false))
-            .Where(chapter => chapter.Status is ReviewChapterStatus.Approved or ReviewChapterStatus.Exported)
+            .Where(chapter => ShouldExport(chapter, options.Scope))
             .OrderBy(chapter => chapter.ChapterNumber)
             .ToArray();
 
         if (chapters.Length == 0)
         {
-            throw new InvalidOperationException("No approved chapters are available for EPUB export.");
+            throw new InvalidOperationException(options.Scope == TextExportScope.ApprovedOnly
+                ? "No approved chapters are available for EPUB export."
+                : "No translated chapters are available for EPUB export.");
         }
 
+        var metadata = CreateMetadata(workspace, options);
         var targetPath = string.IsNullOrWhiteSpace(options.TargetFilePath)
-            ? Path.Combine(workspace.RootPath, "exports", "epub", $"{SanitizeFileName(workspace.Metadata.Title)}.epub")
+            ? Path.Combine(workspace.RootPath, "exports", "epub", $"{SanitizeFileName(metadata.Title)}.epub")
             : Path.GetFullPath(options.TargetFilePath);
         Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
 
@@ -42,7 +45,7 @@ public sealed partial class FileSystemEpubExportService : IEpubExportService
         }
 
         var warnings = new List<string>();
-        var cover = options.IncludeCoverIfValid ? ResolveValidCover(workspace, warnings) : null;
+        var cover = options.IncludeCoverIfValid ? ResolveValidCover(workspace, options, warnings) : null;
 
         using (var archive = ZipFile.Open(targetPath, ZipArchiveMode.Create))
         {
@@ -60,19 +63,26 @@ public sealed partial class FileSystemEpubExportService : IEpubExportService
             foreach (var chapter in chapters)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var text = await ReadApprovedTextAsync(chapter, cancellationToken).ConfigureAwait(false);
+                var text = await ReadExportTextAsync(chapter, options.Scope, cancellationToken).ConfigureAwait(false);
+                var item = CreateChapterItem(chapter, text, options);
                 var fileName = $"chapter-{chapter.ChapterNumber:0000}.xhtml";
-                await WriteEntryAsync(archive, $"OEBPS/Text/{fileName}", CreateChapterXhtml(chapter, text), cancellationToken).ConfigureAwait(false);
-                chapterItems.Add(new EpubChapterItem(chapter.ChapterNumber, chapter.Title, fileName));
+                item = item with { FileName = fileName };
+                await WriteEntryAsync(archive, $"OEBPS/Text/{fileName}", CreateChapterXhtml(item), cancellationToken).ConfigureAwait(false);
+                chapterItems.Add(item);
             }
 
             if (cover is not null)
             {
                 archive.CreateEntryFromFile(cover.Path, $"OEBPS/Images/{cover.FileName}", CompressionLevel.Optimal);
+                await WriteEntryAsync(archive, "OEBPS/Text/cover.xhtml", CreateCoverXhtml(metadata, cover), cancellationToken).ConfigureAwait(false);
             }
 
-            await WriteEntryAsync(archive, "OEBPS/nav.xhtml", CreateNavXhtml(workspace, chapterItems), cancellationToken).ConfigureAwait(false);
-            await WriteEntryAsync(archive, "OEBPS/package.opf", CreatePackageOpf(workspace, chapterItems, cover), cancellationToken).ConfigureAwait(false);
+            if (options.IncludeEpub3Navigation)
+            {
+                await WriteEntryAsync(archive, "OEBPS/nav.xhtml", CreateNavXhtml(metadata, chapterItems), cancellationToken).ConfigureAwait(false);
+            }
+
+            await WriteEntryAsync(archive, "OEBPS/package.opf", CreatePackageOpf(metadata, chapterItems, cover, options), cancellationToken).ConfigureAwait(false);
         }
 
         await AppendExportLogAsync(workspace, $"EPUB export completed. Chapters={chapters.Length} File={targetPath}", cancellationToken).ConfigureAwait(false);
@@ -85,14 +95,36 @@ public sealed partial class FileSystemEpubExportService : IEpubExportService
         };
     }
 
-    private static async Task<string> ReadApprovedTextAsync(ReviewChapter chapter, CancellationToken cancellationToken)
+    private static bool ShouldExport(ReviewChapter chapter, TextExportScope scope)
     {
-        if (string.IsNullOrWhiteSpace(chapter.FinalPath) || !File.Exists(chapter.FinalPath))
+        return scope == TextExportScope.AllTranslated
+            ? chapter.Status is ReviewChapterStatus.Translated or ReviewChapterStatus.Reviewing or ReviewChapterStatus.Approved or ReviewChapterStatus.Exported
+            : chapter.Status is ReviewChapterStatus.Approved or ReviewChapterStatus.Exported;
+    }
+
+    private static async Task<string> ReadExportTextAsync(ReviewChapter chapter, TextExportScope scope, CancellationToken cancellationToken)
+    {
+        var path = scope == TextExportScope.ApprovedOnly
+            ? chapter.FinalPath
+            : chapter.FinalPath ?? chapter.DraftPath;
+
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
         {
-            throw new FileNotFoundException("Approved chapter final text was not found.", chapter.FinalPath ?? chapter.DraftPath);
+            throw new FileNotFoundException("EPUB export source text was not found.", path ?? chapter.DraftPath);
         }
 
-        return await File.ReadAllTextAsync(chapter.FinalPath, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+        return await File.ReadAllTextAsync(path, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static EpubMetadata CreateMetadata(ProjectWorkspace workspace, EpubExportOptions options)
+    {
+        return new EpubMetadata(
+            workspace.Metadata.Id.ToString(),
+            FirstNonBlank(options.BookTitle, workspace.Metadata.Title, "book"),
+            FirstNonBlank(options.Author, workspace.Metadata.Author, "Unknown"),
+            FirstNonBlank(options.Translator, workspace.Metadata.Translator, "AI Translate Studio"),
+            FirstNonBlank(options.Language, workspace.Metadata.TargetLanguage, "vi-VN"),
+            FirstNonBlank(options.Description, workspace.Metadata.Description, string.Empty));
     }
 
     private static string CreateContainerXml()
@@ -107,12 +139,15 @@ public sealed partial class FileSystemEpubExportService : IEpubExportService
             """;
     }
 
-    private static string CreatePackageOpf(ProjectWorkspace workspace, IReadOnlyList<EpubChapterItem> chapters, EpubCover? cover)
+    private static string CreatePackageOpf(EpubMetadata metadata, IReadOnlyList<EpubChapterItem> chapters, EpubCover? cover, EpubExportOptions options)
     {
-        var manifest = new StringBuilder()
-            .AppendLine("""    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>""")
-            .AppendLine("""    <item id="css" href="styles/book.css" media-type="text/css"/>""");
+        var manifest = new StringBuilder();
+        if (options.IncludeEpub3Navigation)
+        {
+            manifest.AppendLine("""    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>""");
+        }
 
+        manifest.AppendLine("""    <item id="css" href="styles/book.css" media-type="text/css"/>""");
         foreach (var chapter in chapters)
         {
             manifest.AppendLine($"""    <item id="chapter-{chapter.Number:0000}" href="Text/{chapter.FileName}" media-type="application/xhtml+xml"/>""");
@@ -121,21 +156,34 @@ public sealed partial class FileSystemEpubExportService : IEpubExportService
         if (cover is not null)
         {
             manifest.AppendLine($"""    <item id="cover-image" href="Images/{cover.FileName}" media-type="{cover.MediaType}" properties="cover-image"/>""");
+            manifest.AppendLine("""    <item id="cover-page" href="Text/cover.xhtml" media-type="application/xhtml+xml"/>""");
         }
 
-        var spine = string.Join(Environment.NewLine, chapters.Select(chapter => $"""    <itemref idref="chapter-{chapter.Number:0000}"/>"""));
+        var spineItems = new List<string>();
+        if (cover is not null)
+        {
+            spineItems.Add("""    <itemref idref="cover-page" linear="no"/>""");
+        }
+
+        spineItems.AddRange(chapters.Select(chapter => $"""    <itemref idref="chapter-{chapter.Number:0000}"/>"""));
+        var spine = string.Join(Environment.NewLine, spineItems);
         var modified = DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
+        var coverMeta = cover is null ? string.Empty : """    <meta name="cover" content="cover-image"/>""";
 
         return $$"""
             <?xml version="1.0" encoding="UTF-8"?>
-            <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id">
+            <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id" xml:lang="{{SecurityElement.Escape(metadata.Language)}}">
               <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-                <dc:identifier id="book-id">{{SecurityElement.Escape(workspace.Metadata.Id.ToString())}}</dc:identifier>
-                <dc:title>{{SecurityElement.Escape(workspace.Metadata.Title)}}</dc:title>
-                <dc:creator>{{SecurityElement.Escape(workspace.Metadata.Author)}}</dc:creator>
-                <dc:contributor>{{SecurityElement.Escape(workspace.Metadata.Translator)}}</dc:contributor>
-                <dc:language>{{SecurityElement.Escape(workspace.Metadata.TargetLanguage)}}</dc:language>
-                <dc:description>{{SecurityElement.Escape(workspace.Metadata.Description)}}</dc:description>
+                <dc:identifier id="book-id">{{SecurityElement.Escape(metadata.Id)}}</dc:identifier>
+                <dc:title>{{SecurityElement.Escape(metadata.Title)}}</dc:title>
+                <dc:creator id="creator">{{SecurityElement.Escape(metadata.Author)}}</dc:creator>
+                <meta refines="#creator" property="role" scheme="marc:relators">aut</meta>
+                <meta refines="#creator" property="file-as">{{SecurityElement.Escape(metadata.Author)}}</meta>
+                <dc:contributor id="translator">{{SecurityElement.Escape(metadata.Translator)}}</dc:contributor>
+                <meta refines="#translator" property="role" scheme="marc:relators">trl</meta>
+                <dc:language>{{SecurityElement.Escape(metadata.Language)}}</dc:language>
+                <dc:description>{{SecurityElement.Escape(metadata.Description)}}</dc:description>
+            {{coverMeta}}
                 <meta property="dcterms:modified">{{modified}}</meta>
               </metadata>
               <manifest>
@@ -148,17 +196,17 @@ public sealed partial class FileSystemEpubExportService : IEpubExportService
             """;
     }
 
-    private static string CreateNavXhtml(ProjectWorkspace workspace, IReadOnlyList<EpubChapterItem> chapters)
+    private static string CreateNavXhtml(EpubMetadata metadata, IReadOnlyList<EpubChapterItem> chapters)
     {
         var items = string.Join(Environment.NewLine, chapters.Select(chapter =>
-            $"""        <li><a href="Text/{chapter.FileName}">{SecurityElement.Escape(CleanTitle(chapter.Title, chapter.Number))}</a></li>"""));
+            $"""        <li><a href="Text/{chapter.FileName}">{SecurityElement.Escape(chapter.Title)}</a></li>"""));
 
         return $$"""
             <?xml version="1.0" encoding="UTF-8"?>
             <!DOCTYPE html>
-            <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="{{SecurityElement.Escape(workspace.Metadata.TargetLanguage)}}">
+            <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="{{SecurityElement.Escape(metadata.Language)}}" xml:lang="{{SecurityElement.Escape(metadata.Language)}}">
             <head>
-              <title>{{SecurityElement.Escape(workspace.Metadata.Title)}} - Contents</title>
+              <title>{{SecurityElement.Escape(metadata.Title)}} - Contents</title>
               <link rel="stylesheet" type="text/css" href="styles/book.css"/>
             </head>
             <body>
@@ -173,9 +221,43 @@ public sealed partial class FileSystemEpubExportService : IEpubExportService
             """;
     }
 
-    private static string CreateChapterXhtml(ReviewChapter chapter, string text)
+    private static string CreateCoverXhtml(EpubMetadata metadata, EpubCover cover)
     {
-        var paragraphs = NormalizeText(text)
+        return $$"""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE html>
+            <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="{{SecurityElement.Escape(metadata.Language)}}" xml:lang="{{SecurityElement.Escape(metadata.Language)}}">
+            <head>
+              <title>{{SecurityElement.Escape(metadata.Title)}} - Cover</title>
+              <link rel="stylesheet" type="text/css" href="../styles/book.css"/>
+            </head>
+            <body class="cover">
+              <section epub:type="cover">
+                <img alt="Cover" src="../Images/{{SecurityElement.Escape(cover.FileName)}}"/>
+              </section>
+            </body>
+            </html>
+            """;
+    }
+
+    private static EpubChapterItem CreateChapterItem(ReviewChapter chapter, string text, EpubExportOptions options)
+    {
+        var firstLine = GetFirstNonEmptyLine(text);
+        var reviewTitle = CleanTitle(chapter.Title, chapter.ChapterNumber);
+        var title = options.ChapterTitleMode switch
+        {
+            EpubChapterTitleMode.FirstLine => string.IsNullOrWhiteSpace(firstLine) ? reviewTitle : firstLine,
+            EpubChapterTitleMode.Pattern => ApplyChapterTitlePattern(options.ChapterTitlePattern, chapter, firstLine, reviewTitle),
+            _ => reviewTitle
+        };
+        var body = ShouldRemoveFirstLine(options, firstLine) ? RemoveFirstNonEmptyLine(text) : text;
+
+        return new EpubChapterItem(chapter.ChapterNumber, title, string.Empty, body);
+    }
+
+    private static string CreateChapterXhtml(EpubChapterItem chapter)
+    {
+        var paragraphs = NormalizeText(chapter.Text)
             .Split([Environment.NewLine + Environment.NewLine], StringSplitOptions.RemoveEmptyEntries)
             .Select(paragraph => $"  <p>{SecurityElement.Escape(paragraph.Trim()).Replace(Environment.NewLine, "<br/>", StringComparison.Ordinal)}</p>");
 
@@ -184,11 +266,11 @@ public sealed partial class FileSystemEpubExportService : IEpubExportService
             <!DOCTYPE html>
             <html xmlns="http://www.w3.org/1999/xhtml">
             <head>
-              <title>{{SecurityElement.Escape(CleanTitle(chapter.Title, chapter.ChapterNumber))}}</title>
+              <title>{{SecurityElement.Escape(chapter.Title)}}</title>
               <link rel="stylesheet" type="text/css" href="../styles/book.css"/>
             </head>
             <body>
-              <h1>{{SecurityElement.Escape(CleanTitle(chapter.Title, chapter.ChapterNumber))}}</h1>
+              <h1>{{SecurityElement.Escape(chapter.Title)}}</h1>
             {{string.Join(Environment.NewLine, paragraphs)}}
             </body>
             </html>
@@ -202,18 +284,22 @@ public sealed partial class FileSystemEpubExportService : IEpubExportService
             h1 { text-align: center; margin-bottom: 1.2em; }
             p { margin: 0 0 1em 0; text-indent: 1.5em; }
             nav ol { list-style-type: decimal; }
+            body.cover { margin: 0; text-align: center; }
+            body.cover img { max-width: 100%; max-height: 100%; }
             """;
     }
 
-    private static EpubCover? ResolveValidCover(ProjectWorkspace workspace, List<string> warnings)
+    private static EpubCover? ResolveValidCover(ProjectWorkspace workspace, EpubExportOptions options, List<string> warnings)
     {
-        var relativeCover = workspace.Metadata.CoverImage;
-        if (string.IsNullOrWhiteSpace(relativeCover))
+        var coverValue = FirstNonBlank(options.CoverImagePath, workspace.Metadata.CoverImage, string.Empty);
+        if (string.IsNullOrWhiteSpace(coverValue))
         {
             return null;
         }
 
-        var coverPath = Path.GetFullPath(Path.Combine(workspace.RootPath, relativeCover));
+        var coverPath = Path.IsPathRooted(coverValue)
+            ? Path.GetFullPath(coverValue)
+            : Path.GetFullPath(Path.Combine(workspace.RootPath, coverValue));
         if (!File.Exists(coverPath))
         {
             warnings.Add("Cover image was not found and was skipped.");
@@ -267,6 +353,70 @@ public sealed partial class FileSystemEpubExportService : IEpubExportService
             .Trim();
     }
 
+    private static string GetFirstNonEmptyLine(string text)
+    {
+        using var reader = new StringReader(text);
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
+        {
+            if (!string.IsNullOrWhiteSpace(line))
+            {
+                return line.Trim();
+            }
+        }
+
+        return string.Empty;
+    }
+
+    private static bool ShouldRemoveFirstLine(EpubExportOptions options, string firstLine)
+    {
+        return options.RemoveFirstLineWhenUsedAsTitle
+            && !string.IsNullOrWhiteSpace(firstLine)
+            && (options.ChapterTitleMode == EpubChapterTitleMode.FirstLine
+                || (options.ChapterTitleMode == EpubChapterTitleMode.Pattern
+                    && (options.ChapterTitlePattern ?? "{number:0000} - {title}").Contains("{title}", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private static string RemoveFirstNonEmptyLine(string text)
+    {
+        var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+        var lines = normalized.Split('\n').ToList();
+        var index = lines.FindIndex(line => !string.IsNullOrWhiteSpace(line));
+        if (index >= 0)
+        {
+            lines.RemoveAt(index);
+        }
+
+        return string.Join('\n', lines).Trim();
+    }
+
+    private static string ApplyChapterTitlePattern(string? pattern, ReviewChapter chapter, string firstLine, string reviewTitle)
+    {
+        var titleSource = string.IsNullOrWhiteSpace(firstLine) ? reviewTitle : firstLine;
+        var format = string.IsNullOrWhiteSpace(pattern) ? "{number:0000} - {title}" : pattern.Trim();
+
+        return format
+            .Replace("{number:0000}", chapter.ChapterNumber.ToString("0000"), StringComparison.OrdinalIgnoreCase)
+            .Replace("{number:000}", chapter.ChapterNumber.ToString("000"), StringComparison.OrdinalIgnoreCase)
+            .Replace("{number:00}", chapter.ChapterNumber.ToString("00"), StringComparison.OrdinalIgnoreCase)
+            .Replace("{number}", chapter.ChapterNumber.ToString(), StringComparison.OrdinalIgnoreCase)
+            .Replace("{title}", titleSource, StringComparison.OrdinalIgnoreCase)
+            .Replace("{reviewTitle}", reviewTitle, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string FirstNonBlank(params string?[] values)
+    {
+        foreach (var value in values)
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                return value.Trim();
+            }
+        }
+
+        return string.Empty;
+    }
+
     private static string CleanTitle(string title, int chapterNumber)
     {
         return string.IsNullOrWhiteSpace(title) ? $"Chapter {chapterNumber:0000}" : title.Trim();
@@ -292,7 +442,9 @@ public sealed partial class FileSystemEpubExportService : IEpubExportService
     [GeneratedRegex(@"\s+")]
     private static partial Regex WhitespaceRegex();
 
-    private sealed record EpubChapterItem(int Number, string Title, string FileName);
+    private sealed record EpubMetadata(string Id, string Title, string Author, string Translator, string Language, string Description);
+
+    private sealed record EpubChapterItem(int Number, string Title, string FileName, string Text);
 
     private sealed record EpubCover(string Path, string FileName, string MediaType);
 }

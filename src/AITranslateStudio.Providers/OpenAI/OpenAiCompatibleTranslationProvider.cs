@@ -24,28 +24,32 @@ public sealed class OpenAiCompatibleTranslationProvider : IAiTranslationProvider
 
     public ProviderDescriptor Descriptor { get; } = new(
         Id,
-        "OpenAI",
+        "OpenAI Compatible",
         ProviderCategory.Ai,
         ProviderCapability.Translation | ProviderCapability.ConnectionTest);
 
     public Task<ProviderConnectionResult> TestConnectionAsync(TranslationProviderRequest request, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidateRequest(request);
+        var settings = OpenAiCompatibleSettings.Parse(request.Profile.SettingsJson);
+        ValidateRequest(request, settings);
         return Task.FromResult(new ProviderConnectionResult(true, "OpenAI-compatible profile is configured."));
     }
 
     public async Task<TranslationProviderResponse> TranslateAsync(TranslationProviderRequest request, CancellationToken cancellationToken = default)
     {
-        ValidateRequest(request);
         var settings = OpenAiCompatibleSettings.Parse(request.Profile.SettingsJson);
+        ValidateRequest(request, settings);
         var apiKey = ResolveApiKey(request.KeyReference);
         var client = _httpClientFactory.CreateClient(nameof(OpenAiCompatibleTranslationProvider));
         using var httpRequest = new HttpRequestMessage(HttpMethod.Post, BuildEndpoint(settings))
         {
             Content = new StringContent(BuildPayload(request, settings), Encoding.UTF8, "application/json")
         };
-        httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        if (!string.IsNullOrWhiteSpace(apiKey))
+        {
+            httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        }
 
         var stopwatch = Stopwatch.StartNew();
         using var response = await client.SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
@@ -76,14 +80,14 @@ public sealed class OpenAiCompatibleTranslationProvider : IAiTranslationProvider
         };
     }
 
-    private static void ValidateRequest(TranslationProviderRequest request)
+    private static void ValidateRequest(TranslationProviderRequest request, OpenAiCompatibleSettings settings)
     {
         if (string.IsNullOrWhiteSpace(request.Profile.ModelId))
         {
             throw new InvalidOperationException("Provider profile model ID is required.");
         }
 
-        if (request.KeyReference is null || string.IsNullOrWhiteSpace(request.KeyReference.EncryptedSecretReference))
+        if (settings.ApiKeyRequired && (request.KeyReference is null || string.IsNullOrWhiteSpace(request.KeyReference.EncryptedSecretReference)))
         {
             throw new InvalidOperationException("Provider profile needs a protected API key.");
         }
@@ -92,6 +96,11 @@ public sealed class OpenAiCompatibleTranslationProvider : IAiTranslationProvider
     private string ResolveApiKey(ProviderKey? keyReference)
     {
         var protectedSecret = keyReference?.EncryptedSecretReference ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(protectedSecret))
+        {
+            return string.Empty;
+        }
+
         var protector = _serviceProvider.GetService<IProviderSecretProtector>();
         return protector is null ? protectedSecret : protector.Unprotect(protectedSecret);
     }

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using AITranslateStudio.Application.Projects;
 using AITranslateStudio.Application.Prompts;
+using AITranslateStudio.Application.PreTranslation;
 using AITranslateStudio.Application.Providers;
 using AITranslateStudio.Application.Reviews;
 using AITranslateStudio.Application.Translation;
@@ -22,6 +23,7 @@ public static class DependencyInjection
         services.AddSingleton<ITranslationPromptBuilder, TranslationPromptBuilder>();
         services.AddSingleton<ITranslationOutputValidator, TranslationOutputValidator>();
         services.AddSingleton<ITranslationPresetService, TranslationPresetService>();
+        services.AddSingleton<IAiGlossarySuggestionService, AiGlossarySuggestionService>();
         return services;
     }
 }

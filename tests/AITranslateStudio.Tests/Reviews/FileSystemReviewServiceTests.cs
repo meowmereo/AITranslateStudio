@@ -1,5 +1,6 @@
 using AITranslateStudio.Application.Jobs;
 using AITranslateStudio.Application.Projects;
+using AITranslateStudio.Application.Segments;
 using AITranslateStudio.Core.Jobs;
 using AITranslateStudio.Core.Prompts;
 using AITranslateStudio.Core.Projects;
@@ -87,6 +88,65 @@ public sealed class FileSystemReviewServiceTests
             updated.Status.Should().Be(ReviewChapterStatus.Reviewing);
             draftText.Should().Be("Edited translation.");
             versions.Should().Contain(version => version.VersionType == ReviewVersionType.ManualEdit);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task LoadReviewQueueAsync_Should_RefreshTranslatedDraftFromNewerCompletedJob()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var firstJob = await CreateCompletedJobAsync(root);
+            firstJob = firstJob with { UpdatedAtUtc = DateTimeOffset.UtcNow.AddMinutes(-10) };
+            var service = new FileSystemReviewService(new FakeJobService([firstJob]));
+            await service.LoadReviewQueueAsync(workspace);
+
+            var secondJob = await CreateCompletedJobAsync(root, "Refreshed translation.");
+            secondJob = secondJob with { UpdatedAtUtc = DateTimeOffset.UtcNow.AddMinutes(10) };
+            service = new FileSystemReviewService(new FakeJobService([firstJob, secondJob]));
+
+            await service.LoadReviewQueueAsync(workspace);
+            var draftText = await service.LoadDraftTextAsync(workspace, 1);
+            var versions = await service.LoadVersionsAsync(workspace, 1);
+
+            draftText.Should().Be("Refreshed translation.");
+            versions.Should().Contain(version => version.Notes.Contains("Refreshed from translation job", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task LoadReviewQueueAsync_Should_NotRefreshManualReviewingDraftFromNewerCompletedJob()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var firstJob = await CreateCompletedJobAsync(root);
+            firstJob = firstJob with { UpdatedAtUtc = DateTimeOffset.UtcNow.AddMinutes(-10) };
+            var service = new FileSystemReviewService(new FakeJobService([firstJob]));
+            await service.LoadReviewQueueAsync(workspace);
+            await service.SaveDraftTextAsync(workspace, 1, "Manual review text.");
+
+            var secondJob = await CreateCompletedJobAsync(root, "New machine output.");
+            secondJob = secondJob with { UpdatedAtUtc = DateTimeOffset.UtcNow.AddMinutes(10) };
+            service = new FileSystemReviewService(new FakeJobService([firstJob, secondJob]));
+
+            await service.LoadReviewQueueAsync(workspace);
+            var draftText = await service.LoadDraftTextAsync(workspace, 1);
+
+            draftText.Should().Be("Manual review text.");
         }
         finally
         {
@@ -373,7 +433,7 @@ public sealed class FileSystemReviewServiceTests
         }
     }
 
-    private static async Task<TranslationJob> CreateCompletedJobAsync(string root)
+    private static async Task<TranslationJob> CreateCompletedJobAsync(string root, string? singleSegmentText = null)
     {
         var chapterPath = Path.Combine(root, "source", "chapters", "0001.txt");
         await File.WriteAllTextAsync(chapterPath, "Source chapter.");
@@ -381,8 +441,11 @@ public sealed class FileSystemReviewServiceTests
         Directory.CreateDirectory(outputRoot);
         var firstOutput = Path.Combine(outputRoot, "0000.txt");
         var secondOutput = Path.Combine(outputRoot, "0001.txt");
-        await File.WriteAllTextAsync(firstOutput, "Segment one translated.");
-        await File.WriteAllTextAsync(secondOutput, "Segment two translated.");
+        await File.WriteAllTextAsync(firstOutput, singleSegmentText ?? "Segment one translated.");
+        if (singleSegmentText is null)
+        {
+            await File.WriteAllTextAsync(secondOutput, "Segment two translated.");
+        }
 
         return new TranslationJob
         {
@@ -390,10 +453,14 @@ public sealed class FileSystemReviewServiceTests
             ChapterSourceFilePath = chapterPath,
             ProviderProfile = new ProviderProfile { ProviderId = "openai" },
             Items =
-            [
-                new TranslationJobItem { SegmentIndex = 0, Status = TranslationJobItemStatus.Completed, OutputPath = firstOutput },
-                new TranslationJobItem { SegmentIndex = 1, Status = TranslationJobItemStatus.Completed, OutputPath = secondOutput }
-            ]
+                singleSegmentText is null
+                    ? [
+                        new TranslationJobItem { SegmentIndex = 0, Status = TranslationJobItemStatus.Completed, OutputPath = firstOutput },
+                        new TranslationJobItem { SegmentIndex = 1, Status = TranslationJobItemStatus.Completed, OutputPath = secondOutput }
+                    ]
+                    : [
+                        new TranslationJobItem { SegmentIndex = 0, Status = TranslationJobItemStatus.Completed, OutputPath = firstOutput }
+                    ]
         };
     }
 
@@ -459,7 +526,27 @@ public sealed class FileSystemReviewServiceTests
             throw new NotSupportedException();
         }
 
+        public Task<TranslationJob> CreateTranslateJobAsync(ProjectWorkspace workspace, string chapterSourceFilePath, ProviderProfile providerProfile, PromptProfile promptProfile, SegmentSettings segmentSettings, CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<TranslationJob> CreateTranslateJobAsync(ProjectWorkspace workspace, string chapterSourceFilePath, ProviderProfile providerProfile, PromptProfile promptProfile, SegmentSettings segmentSettings, JobExecutionOptions executionOptions, CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
         public Task<TranslationJob> CreateTranslateJobAsync(ProjectWorkspace workspace, IReadOnlyList<string> chapterSourceFilePaths, ProviderProfile providerProfile, PromptProfile promptProfile, CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<TranslationJob> CreateTranslateJobAsync(ProjectWorkspace workspace, IReadOnlyList<string> chapterSourceFilePaths, ProviderProfile providerProfile, PromptProfile promptProfile, SegmentSettings segmentSettings, CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<TranslationJob> CreateTranslateJobAsync(ProjectWorkspace workspace, IReadOnlyList<string> chapterSourceFilePaths, ProviderProfile providerProfile, PromptProfile promptProfile, SegmentSettings segmentSettings, JobExecutionOptions executionOptions, CancellationToken cancellationToken = default)
         {
             throw new NotSupportedException();
         }

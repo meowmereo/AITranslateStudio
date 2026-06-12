@@ -240,6 +240,14 @@ Supported files import successfully
 
 # Phase 3 — Chapter System
 
+Scope:
+
+```text
+Chapter = content unit
+```
+
+The Chapter Manager owns chapter list, order, title, source file, optional split from merged files, add/remove, rename, and reorder. It must not require users to create or manage segment plans.
+
 ### Task 025
 
 Chapter entity.
@@ -274,6 +282,14 @@ Chapters detected and ordered
 
 # Phase 4 — Segment Engine
 
+Scope:
+
+```text
+Segment = internal job execution unit
+```
+
+The Segment Engine provides token-aware chunking for jobs. Segment generation belongs to Job setup/execution, not Chapter Manager.
+
 ### Task 031
 
 Segment entity.
@@ -296,12 +312,13 @@ Segment persistence.
 
 ### Task 036
 
-Segment preview.
+Advanced segment preview for Job setup.
 
 Acceptance:
 
 ```text
-Segment plans generated correctly
+Segment plans generated correctly by job setup/execution
+Chapter Manager does not expose normal segment management
 ```
 
 ---
@@ -316,6 +333,14 @@ Provider abstractions.
 
 Provider profiles.
 
+Acceptance:
+
+```text
+OpenAI-compatible profiles can be created from OpenAI API, Ollama Local,
+LM Studio Local, and Custom Compatible presets.
+Local OpenAI-compatible profiles can run without a protected API key.
+```
+
 ### Task 039
 
 API key pool.
@@ -326,17 +351,24 @@ Connection test.
 
 ### Task 041
 
-Mock provider.
+Production provider registry cleanup.
 
 Acceptance:
 
 ```text
-Mock translation works
+Runtime provider registry exposes only real providers.
+Test doubles remain isolated under tests.
 ```
 
 ---
 
 # Phase 6 — Queue System
+
+Scope:
+
+```text
+Job = workflow / processing unit
+```
 
 ### Task 042
 
@@ -362,10 +394,16 @@ Retry support.
 
 Progress tracking.
 
+### Task 047A
+
+Job setup owns chapter selection, segment/chunk plan generation, and speed/concurrency mode selection.
+
 Acceptance:
 
 ```text
 Translation queue runs reliably
+Selected chapters can become one translation job
+Missing segment plans are generated automatically by job execution
 ```
 
 ---
@@ -426,10 +464,16 @@ Segment translation.
 
 Merge pipeline.
 
+### Task 058A
+
+Completed chapter handoff to Review Queue.
+
 Acceptance:
 
 ```text
 End-to-end translation works
+Translated segments merge into chapter output
+Completed chapters appear in Review Queue
 ```
 
 ---
@@ -580,7 +624,7 @@ Acceptance:
 Service can create a project
 Service can import a selected folder
 Service can auto-process chapters
-Service can generate segment plans
+Translation jobs can generate segment plans
 ```
 
 ---
@@ -608,7 +652,7 @@ Acceptance:
 
 ```text
 Chapter count shown
-Estimated segment count shown
+Estimated segment count shown from Job setup preview/estimation
 Provider and model shown
 Prompt profile shown
 Dictionary setting shown
@@ -626,6 +670,7 @@ Acceptance:
 ```text
 Jobs are created for included chapters
 Jobs run through the real translation pipeline
+Jobs generate segment/chunk plans internally
 Completed chapters appear in Review Queue
 The first completed chapter can be opened in Editor
 ```

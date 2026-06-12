@@ -66,6 +66,20 @@ public sealed class TranslationConfigurationServiceTests
             && !saved.DictionarySettings.UseContextHints);
     }
 
+    [Fact]
+    public async Task TranslationPresetService_Should_DeletePreset()
+    {
+        var settings = new InMemorySettingsService();
+        var service = new TranslationPresetService(settings);
+        var keep = await service.SavePresetAsync(new TranslationPreset { Name = "Keep" });
+        var delete = await service.SavePresetAsync(new TranslationPreset { Name = "Delete" });
+
+        await service.DeletePresetAsync(delete.Id);
+
+        settings.Settings.TranslationPresets.Should().ContainSingle(preset => preset.Id == keep.Id);
+        settings.Settings.TranslationPresets.Should().NotContain(preset => preset.Id == delete.Id);
+    }
+
     private sealed class InMemorySettingsService : IAppSettingsService
     {
         public AppSettings Settings { get; set; } = new();

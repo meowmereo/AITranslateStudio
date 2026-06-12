@@ -6,6 +6,14 @@
 
 The Segment Engine is responsible for splitting chapters into translation units (segments).
 
+Definitions:
+
+```text
+Chapter = content unit
+Segment = internal job execution unit
+Job = workflow / processing unit
+```
+
 Segments are the smallest unit processed by:
 
 * Translation
@@ -20,6 +28,8 @@ The engine exists to:
 * reduce failures
 * improve recovery
 * optimize token usage
+
+Segments are not part of normal Chapter Manager work. The Chapter Manager should manage chapter-level content only. Segment plans are generated from Job setup or Job execution.
 
 ---
 
@@ -45,6 +55,8 @@ Always:
 
 ```text
 Chapter
+↓
+Job Setup / Execution
 ↓
 Segments
 ↓
@@ -100,12 +112,13 @@ Avoid modifying actual content meaning.
 
 # Segment Settings
 
-User configurable:
+Configured by Translation Job setup:
 
 ```text
 Target Tokens
 Maximum Tokens
 Overlap Context
+Speed / Concurrency Mode
 ```
 
 Recommended defaults:
@@ -315,7 +328,7 @@ Disabled
 
 # Segment Preview
 
-Users should be able to preview generated segments.
+Users should be able to preview generated segments from advanced Job setup.
 
 Display:
 
@@ -330,6 +343,8 @@ Preview Text
 ```
 
 before translation.
+
+Segment Preview should not live on the Chapter page. It is an advanced job planning view for checking how selected chapters will be chunked before spending provider credits.
 
 ---
 
@@ -397,6 +412,8 @@ Database
 +
 work/segments
 ```
+
+Persistence is for job resume, retry, progress tracking, and auditability. Users should not need to manually create, load, or manage persisted segment plans in the normal workflow.
 
 ---
 

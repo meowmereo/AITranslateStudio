@@ -3,13 +3,16 @@ using AITranslateStudio.Application.Projects;
 using AITranslateStudio.Application.Providers;
 using AITranslateStudio.Application.Segments;
 using AITranslateStudio.Application.Translation;
+using AITranslateStudio.Core.Glossary;
 using AITranslateStudio.Core.Jobs;
 using AITranslateStudio.Core.Prompts;
 using AITranslateStudio.Core.Projects;
 using AITranslateStudio.Core.Providers;
 using AITranslateStudio.Infrastructure.Jobs;
+using AITranslateStudio.Infrastructure.PreTranslation;
 using AITranslateStudio.Infrastructure.Segments;
 using FluentAssertions;
+using Newtonsoft.Json;
 
 namespace AITranslateStudio.Tests.Jobs;
 
@@ -33,6 +36,47 @@ public sealed class FileSystemTranslationJobServiceTests
             job.Items.Should().NotBeEmpty();
             loadedJob.Should().NotBeNull();
             File.Exists(Path.Combine(root, "work", "jobs", $"{job.Id:N}.json")).Should().BeTrue();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CreateTranslateJobAsync_Should_CreateMissingSegmentPlanAutomatically()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var chapterPath = await CreateChapterAsync(workspace);
+            var service = CreateService();
+            var segmentSettings = new SegmentSettings { TargetTokens = 4, MaximumTokens = 8, IncludeOverlapContext = true, OverlapTokenLimit = 2 };
+            var executionOptions = new JobExecutionOptions
+            {
+                TimeoutSeconds = 45,
+                RetryCount = 4,
+                EnableApiRateLimit = true,
+                RequestsPerMinute = 60,
+                TokensPerMinute = 100000,
+                RequestsPerDay = 1000
+            };
+
+            var job = await service.CreateTranslateJobAsync(workspace, chapterPath, CreateProviderProfile(), CreatePromptProfile(), segmentSettings, executionOptions);
+            var generatedPlan = await new FileSystemSegmentService().LoadPlanAsync(workspace, chapterPath);
+
+            job.Status.Should().Be(TranslationJobStatus.Pending);
+            job.Items.Should().NotBeEmpty();
+            job.ExecutionOptions.Should().Be(executionOptions);
+            job.SegmentTargetTokens.Should().Be(segmentSettings.TargetTokens);
+            job.SegmentMaximumTokens.Should().Be(segmentSettings.MaximumTokens);
+            job.SegmentIncludeOverlapContext.Should().Be(segmentSettings.IncludeOverlapContext);
+            job.SegmentOverlapTokenLimit.Should().Be(segmentSettings.OverlapTokenLimit);
+            generatedPlan.Should().NotBeNull();
+            generatedPlan!.Segments.Should().HaveCount(job.Items.Count);
+            generatedPlan.Settings.Should().Be(segmentSettings);
         }
         finally
         {
@@ -101,6 +145,99 @@ public sealed class FileSystemTranslationJobServiceTests
     }
 
     [Fact]
+    public async Task RunJobAsync_Should_GenerateItemsForLegacyJobWithoutSegmentItems()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var chapterPath = await CreateChapterAsync(workspace);
+            var service = CreateService();
+            var segmentSettings = new SegmentSettings { TargetTokens = 4, MaximumTokens = 9, IncludeOverlapContext = true, OverlapTokenLimit = 3 };
+            var job = new TranslationJob
+            {
+                Status = TranslationJobStatus.Pending,
+                ChapterSourceFilePath = chapterPath,
+                ChapterSourceFilePaths = [chapterPath],
+                ProviderProfile = CreateProviderProfile(),
+                PromptProfile = CreatePromptProfile(),
+                SegmentTargetTokens = segmentSettings.TargetTokens,
+                SegmentMaximumTokens = segmentSettings.MaximumTokens,
+                SegmentIncludeOverlapContext = segmentSettings.IncludeOverlapContext,
+                SegmentOverlapTokenLimit = segmentSettings.OverlapTokenLimit,
+                Items = []
+            };
+            await WriteJobAsync(root, job);
+
+            var completedJob = await service.RunJobAsync(workspace, job.Id);
+            var generatedPlan = await new FileSystemSegmentService().LoadPlanAsync(workspace, chapterPath);
+
+            completedJob.Status.Should().Be(TranslationJobStatus.Completed);
+            completedJob.Items.Should().NotBeEmpty();
+            completedJob.CompletedSegments.Should().Be(completedJob.TotalSegments);
+            generatedPlan.Should().NotBeNull();
+            generatedPlan!.Settings.Should().Be(segmentSettings);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RunJobAsync_Should_PreConvertGlossaryRawTextToTagsAndRestoreTargetText()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var chapterPath = await CreateSegmentPlanAsync(workspace);
+            var glossaryStore = new FileSystemCustomGlossaryStore();
+            var glossary = await glossaryStore.SaveAsync(workspace, new CustomGlossary
+            {
+                Name = "Main Glossy",
+                Entries =
+                [
+                    new CustomGlossaryEntry
+                    {
+                        RawText = "First paragraph",
+                        TargetText = "Đoạn đầu",
+                        Tag = "mainchar1"
+                    }
+                ]
+            });
+            var service = CreateService(customGlossaryStore: glossaryStore);
+            var job = await service.CreateTranslateJobAsync(
+                workspace,
+                chapterPath,
+                CreateProviderProfile(),
+                CreatePromptProfile(),
+                new SegmentSettings { TargetTokens = 6, MaximumTokens = 20 },
+                new JobExecutionOptions
+                {
+                    EnablePreTranslationGlossary = true,
+                    PreTranslationGlossaryId = glossary.Id,
+                    PreTranslationGlossaryName = glossary.Name,
+                    ReplaceGlossaryRawWithTags = true,
+                    RestoreGlossaryTagsAfterTranslation = true
+                });
+
+            var completedJob = await service.RunJobAsync(workspace, job.Id);
+            var firstOutput = await File.ReadAllTextAsync(completedJob.Items.First().OutputPath!);
+
+            firstOutput.Should().Contain("Đoạn đầu");
+            firstOutput.Should().NotContain("<mainchar1>");
+            firstOutput.Should().NotContain("First paragraph");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ResumeJobAsync_Should_RetryFailedSegments()
     {
         var root = CreateProjectRoot();
@@ -111,7 +248,13 @@ public sealed class FileSystemTranslationJobServiceTests
             var chapterPath = await CreateSegmentPlanAsync(workspace);
             var pipeline = new FailOncePipeline();
             var service = CreateService(pipeline);
-            var job = await service.CreateTranslateJobAsync(workspace, chapterPath, CreateProviderProfile(), CreatePromptProfile());
+            var job = await service.CreateTranslateJobAsync(
+                workspace,
+                chapterPath,
+                CreateProviderProfile(),
+                CreatePromptProfile(),
+                new SegmentSettings(),
+                new JobExecutionOptions { RetryCount = 1 });
             var failedJob = await service.RunJobAsync(workspace, job.Id);
 
             failedJob.Status.Should().Be(TranslationJobStatus.Failed);
@@ -120,6 +263,33 @@ public sealed class FileSystemTranslationJobServiceTests
 
             resumedJob.Status.Should().Be(TranslationJobStatus.Completed);
             resumedJob.FailedSegments.Should().Be(0);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RunJobAsync_Should_NotTranslateCompletedSegmentsAgain()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var chapterPath = await CreateSegmentPlanAsync(workspace);
+            var pipeline = new CountingTranslationPipeline();
+            var service = CreateService(pipeline);
+            var job = await service.CreateTranslateJobAsync(workspace, chapterPath, CreateProviderProfile(), CreatePromptProfile());
+            var completedJob = await service.RunJobAsync(workspace, job.Id);
+            var firstRunCount = pipeline.CallCount;
+
+            var rerunJob = await service.RunJobAsync(workspace, completedJob.Id);
+
+            rerunJob.Status.Should().Be(TranslationJobStatus.Completed);
+            pipeline.CallCount.Should().Be(firstRunCount);
+            completedJob.Items.Select(item => item.OutputPath).Should().BeEquivalentTo(rerunJob.Items.Select(item => item.OutputPath));
         }
         finally
         {
@@ -203,18 +373,32 @@ public sealed class FileSystemTranslationJobServiceTests
 
     private static async Task<string> CreateSegmentPlanAsync(ProjectWorkspace workspace, string fileName = "0001.txt")
     {
-        var chapterPath = Path.Combine(workspace.RootPath, "source", "chapters", fileName);
-        await File.WriteAllTextAsync(chapterPath, "First paragraph has enough text.\n\nSecond paragraph has enough text.");
+        var chapterPath = await CreateChapterAsync(workspace, fileName);
         var segmentService = new FileSystemSegmentService();
         await segmentService.CreatePlanAsync(workspace, chapterPath, new SegmentSettings { TargetTokens = 6, MaximumTokens = 20 });
         return chapterPath;
     }
 
-    private static ITranslationJobService CreateService(ITranslationPipeline? pipeline = null)
+    private static async Task<string> CreateChapterAsync(ProjectWorkspace workspace, string fileName = "0001.txt")
+    {
+        var chapterPath = Path.Combine(workspace.RootPath, "source", "chapters", fileName);
+        await File.WriteAllTextAsync(chapterPath, "First paragraph has enough text.\n\nSecond paragraph has enough text.");
+        return chapterPath;
+    }
+
+    private static async Task WriteJobAsync(string root, TranslationJob job)
+    {
+        var jobPath = Path.Combine(root, "work", "jobs", $"{job.Id:N}.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(jobPath)!);
+        await File.WriteAllTextAsync(jobPath, JsonConvert.SerializeObject(job));
+    }
+
+    private static ITranslationJobService CreateService(ITranslationPipeline? pipeline = null, FileSystemCustomGlossaryStore? customGlossaryStore = null)
     {
         return new FileSystemTranslationJobService(
             new FileSystemSegmentService(),
-            pipeline ?? new EchoTranslationPipeline());
+            pipeline ?? new EchoTranslationPipeline(),
+            customGlossaryStore ?? new FileSystemCustomGlossaryStore());
     }
 
     private static ProviderProfile CreateProviderProfile()
@@ -279,6 +463,20 @@ public sealed class FileSystemTranslationJobServiceTests
             return Task.FromResult(new TranslationPipelineResult
             {
                 TranslatedText = "[retry-ok] " + request.SourceText
+            });
+        }
+    }
+
+    private sealed class CountingTranslationPipeline : ITranslationPipeline
+    {
+        public int CallCount { get; private set; }
+
+        public Task<TranslationPipelineResult> TranslateSegmentAsync(TranslationPipelineRequest request, CancellationToken cancellationToken = default)
+        {
+            CallCount++;
+            return Task.FromResult(new TranslationPipelineResult
+            {
+                TranslatedText = $"[call-{CallCount}] {request.SourceText}"
             });
         }
     }

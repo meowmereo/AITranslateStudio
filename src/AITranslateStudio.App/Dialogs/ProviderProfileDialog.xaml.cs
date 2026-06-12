@@ -6,28 +6,47 @@ namespace AITranslateStudio.App.Dialogs;
 
 public partial class ProviderProfileDialog : Window
 {
-    private const string OpenAiBaseUrl = "https://api.openai.com/v1";
-
-    private const string GeminiBaseUrl = "https://generativelanguage.googleapis.com/v1beta";
-
-    private const string BaiduBaseUrl = "https://fanyi-api.baidu.com";
+    private readonly IReadOnlyList<ProviderCatalog> _catalogs;
+    private readonly Guid? _profileId;
+    private readonly bool _isEditMode;
+    private bool _isInitializing;
 
     public ProviderProfileDialog(IReadOnlyList<ProviderCatalog> catalogs, ProviderProfileDialogResult initialValue)
     {
         InitializeComponent();
-        ProviderComboBox.ItemsSource = catalogs.Where(catalog => !catalog.IsSimulation).ToList();
+        _catalogs = catalogs.Where(catalog => !catalog.IsSimulation).ToList();
+        _profileId = initialValue.ProfileId;
+        _isEditMode = initialValue.ProfileId is not null;
+        _isInitializing = true;
+        TitleTextBlock.Text = _isEditMode ? "Provider Config" : "Create Provider Profile";
+        DescriptionTextBlock.Text = _isEditMode
+            ? "Edit the selected provider profile. Keys are managed separately."
+            : "Create a provider profile. Add protected keys after saving.";
+        ProviderComboBox.ItemsSource = _catalogs;
         ProviderComboBox.SelectionChanged += ProviderComboBox_OnSelectionChanged;
+        ProfilePresetComboBox.SelectionChanged += ProfilePresetComboBox_OnSelectionChanged;
         ProviderComboBox.SelectedValue = initialValue.ProviderId;
+        ProviderComboBox.IsEnabled = !_isEditMode;
         NameTextBox.Text = initialValue.Name;
         BaseUrlTextBox.Text = initialValue.BaseUrl;
         ModelIdTextBox.Text = initialValue.ModelId;
         TemperatureTextBox.Text = initialValue.Temperature?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
         MaxOutputTokensTextBox.Text = initialValue.MaxOutputTokens?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
+        ApiKeyRequiredCheckBox.IsChecked = initialValue.ApiKeyRequired;
 
         if (ProviderComboBox.SelectedItem is null && ProviderComboBox.Items.Count > 0)
         {
             ProviderComboBox.SelectedIndex = 0;
         }
+
+        RefreshPresetList(selectForBaseUrl: initialValue.BaseUrl);
+        _isInitializing = false;
+        if (!_isEditMode && string.IsNullOrWhiteSpace(initialValue.BaseUrl))
+        {
+            ApplySelectedProviderDefaults();
+        }
+
+        ApplyProviderForm();
     }
 
     public ProviderProfileDialogResult? Result { get; private set; }
@@ -35,12 +54,16 @@ public partial class ProviderProfileDialog : Window
     private void Save_OnClick(object sender, RoutedEventArgs e)
     {
         var providerId = ProviderComboBox.SelectedValue?.ToString() ?? string.Empty;
+        var defaults = ProviderProfileDefaults.Resolve(providerId, _catalogs);
+        var requiresModel = defaults.RequiresModel;
         if (string.IsNullOrWhiteSpace(providerId)
             || string.IsNullOrWhiteSpace(NameTextBox.Text)
             || string.IsNullOrWhiteSpace(BaseUrlTextBox.Text)
-            || string.IsNullOrWhiteSpace(ModelIdTextBox.Text))
+            || (requiresModel && string.IsNullOrWhiteSpace(ModelIdTextBox.Text)))
         {
-            AppMessageDialog.Show(this, "Provider Profile", "Provider, name, base URL, and model ID are required.", AppMessageDialogKind.Warning);
+            AppMessageDialog.Show(this, "Provider Profile", requiresModel
+                ? "Provider, name, base URL, and model ID are required."
+                : "Provider, name, and base URL are required.", AppMessageDialogKind.Warning);
             return;
         }
 
@@ -59,12 +82,14 @@ public partial class ProviderProfileDialog : Window
         }
 
         Result = new ProviderProfileDialogResult(
+            _profileId,
             providerId.Trim(),
             NameTextBox.Text.Trim(),
-            ModelIdTextBox.Text.Trim(),
+            requiresModel ? ModelIdTextBox.Text.Trim() : defaults.ModelId,
             BaseUrlTextBox.Text.Trim(),
-            temperature,
-            maxOutputTokens);
+            requiresModel ? temperature : null,
+            requiresModel ? maxOutputTokens : null,
+            ApiKeyRequiredCheckBox.IsChecked == true);
         DialogResult = true;
     }
 
@@ -75,30 +100,107 @@ public partial class ProviderProfileDialog : Window
 
     private void ProviderComboBox_OnSelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
+        if (!_isInitializing && !_isEditMode)
+        {
+            RefreshPresetList();
+            ApplySelectedProviderDefaults();
+        }
+        else
+        {
+            RefreshPresetList();
+        }
+
+        ApplyProviderForm();
+    }
+
+    private void ProfilePresetComboBox_OnSelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (_isInitializing || _isEditMode || ProfilePresetComboBox.SelectedItem is not ProviderProfilePreset preset)
+        {
+            return;
+        }
+
+        ApplyPreset(preset);
+    }
+
+    private void ApplySelectedProviderDefaults()
+    {
+        var defaults = ProviderProfileDefaults.Resolve(ProviderComboBox.SelectedValue?.ToString() ?? string.Empty, _catalogs);
+        NameTextBox.Text = defaults.DisplayName;
+        BaseUrlTextBox.Text = defaults.BaseUrl;
+        ModelIdTextBox.Text = defaults.ModelId;
+        ApiKeyRequiredCheckBox.IsChecked = defaults.ApiKeyRequired;
+        TemperatureTextBox.Text = string.Empty;
+        MaxOutputTokensTextBox.Text = string.Empty;
+
+        if (ProfilePresetComboBox.SelectedItem is ProviderProfilePreset preset)
+        {
+            ApplyPreset(preset, forceName: true);
+        }
+    }
+
+    private void ApplyProviderForm()
+    {
         var providerId = ProviderComboBox.SelectedValue?.ToString() ?? string.Empty;
-        if (string.Equals(providerId, "gemini", StringComparison.OrdinalIgnoreCase)
-            && (string.IsNullOrWhiteSpace(BaseUrlTextBox.Text) || string.Equals(BaseUrlTextBox.Text.Trim(), OpenAiBaseUrl, StringComparison.OrdinalIgnoreCase)))
+        var defaults = ProviderProfileDefaults.Resolve(providerId, _catalogs);
+        var requiresModel = defaults.RequiresModel;
+        var presetsVisible = ProfilePresetComboBox.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PresetLabel.Visibility = presetsVisible;
+        ProfilePresetComboBox.Visibility = presetsVisible;
+        ModelIdLabel.Visibility = requiresModel ? Visibility.Visible : Visibility.Collapsed;
+        ModelIdTextBox.Visibility = requiresModel ? Visibility.Visible : Visibility.Collapsed;
+        ApiKeyRequiredLabel.Visibility = requiresModel ? Visibility.Visible : Visibility.Collapsed;
+        ApiKeyRequiredCheckBox.Visibility = requiresModel ? Visibility.Visible : Visibility.Collapsed;
+        AdvancedBorder.Visibility = defaults.SupportsGenerationControls ? Visibility.Visible : Visibility.Collapsed;
+
+        if (!requiresModel && string.IsNullOrWhiteSpace(ModelIdTextBox.Text))
         {
-            BaseUrlTextBox.Text = GeminiBaseUrl;
-            if (string.Equals(NameTextBox.Text.Trim(), "OpenAI", StringComparison.OrdinalIgnoreCase))
-            {
-                NameTextBox.Text = "Gemini";
-            }
+            ModelIdTextBox.Text = defaults.ModelId;
         }
-        else if (string.Equals(providerId, "baidu", StringComparison.OrdinalIgnoreCase)
-            && (string.IsNullOrWhiteSpace(BaseUrlTextBox.Text) || string.Equals(BaseUrlTextBox.Text.Trim(), OpenAiBaseUrl, StringComparison.OrdinalIgnoreCase)))
+    }
+
+    private void RefreshPresetList(string? selectForBaseUrl = null)
+    {
+        var providerId = ProviderComboBox.SelectedValue?.ToString() ?? string.Empty;
+        var presets = ProviderProfileDefaults.GetPresets(providerId);
+        ProfilePresetComboBox.ItemsSource = presets;
+
+        if (presets.Count == 0)
         {
-            BaseUrlTextBox.Text = BaiduBaseUrl;
-            ModelIdTextBox.Text = string.IsNullOrWhiteSpace(ModelIdTextBox.Text) ? "general" : ModelIdTextBox.Text;
-            if (string.Equals(NameTextBox.Text.Trim(), "OpenAI", StringComparison.OrdinalIgnoreCase))
-            {
-                NameTextBox.Text = "Baidu Translate";
-            }
+            ProfilePresetComboBox.SelectedItem = null;
+            return;
         }
-        else if (string.Equals(providerId, "openai", StringComparison.OrdinalIgnoreCase)
-            && string.IsNullOrWhiteSpace(BaseUrlTextBox.Text))
+
+        var baseUrl = string.IsNullOrWhiteSpace(selectForBaseUrl) ? BaseUrlTextBox.Text : selectForBaseUrl;
+        var selectedPreset = presets.FirstOrDefault(preset =>
+                !string.IsNullOrWhiteSpace(preset.BaseUrl)
+                && string.Equals(NormalizeUrl(preset.BaseUrl), NormalizeUrl(baseUrl), StringComparison.OrdinalIgnoreCase))
+            ?? presets[0];
+        ProfilePresetComboBox.SelectedItem = selectedPreset;
+    }
+
+    private void ApplyPreset(ProviderProfilePreset preset, bool forceName = false)
+    {
+        if (forceName || string.IsNullOrWhiteSpace(NameTextBox.Text))
         {
-            BaseUrlTextBox.Text = OpenAiBaseUrl;
+            NameTextBox.Text = preset.DisplayName;
         }
+
+        if (!string.IsNullOrWhiteSpace(preset.BaseUrl))
+        {
+            BaseUrlTextBox.Text = preset.BaseUrl;
+        }
+
+        if (!string.IsNullOrWhiteSpace(preset.ModelId))
+        {
+            ModelIdTextBox.Text = preset.ModelId;
+        }
+
+        ApiKeyRequiredCheckBox.IsChecked = preset.ApiKeyRequired;
+    }
+
+    private static string NormalizeUrl(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? string.Empty : value.Trim().TrimEnd('/');
     }
 }

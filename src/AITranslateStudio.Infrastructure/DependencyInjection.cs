@@ -4,6 +4,7 @@ using AITranslateStudio.Application.Dictionaries;
 using AITranslateStudio.Application.Exporting;
 using AITranslateStudio.Application.Importing;
 using AITranslateStudio.Application.Jobs;
+using AITranslateStudio.Application.PreTranslation;
 using AITranslateStudio.Application.Projects;
 using AITranslateStudio.Application.Providers;
 using AITranslateStudio.Application.Reviews;
@@ -16,6 +17,7 @@ using AITranslateStudio.Infrastructure.Exporting;
 using AITranslateStudio.Infrastructure.Importing;
 using AITranslateStudio.Infrastructure.Jobs;
 using AITranslateStudio.Infrastructure.Projects;
+using AITranslateStudio.Infrastructure.PreTranslation;
 using AITranslateStudio.Infrastructure.Providers;
 using AITranslateStudio.Infrastructure.Reviews;
 using AITranslateStudio.Infrastructure.Segments;
@@ -35,6 +37,11 @@ public static class DependencyInjection
         services.AddSingleton<ICrashRecoveryService, FileSystemCrashRecoveryService>();
         services.AddSingleton<IChapterService, FileSystemChapterService>();
         services.AddSingleton<IDictionaryService, FileSystemDictionaryService>();
+        services.AddSingleton<IRepeatedPhraseAnalyzer, RepeatedPhraseAnalyzer>();
+        services.AddSingleton<IPhraseCandidateFilter, PhraseCandidateFilter>();
+        services.AddSingleton<IGlossarySuggestionValidator, GlossarySuggestionValidator>();
+        services.AddSingleton<IGlossarySuggestionStore, FileSystemGlossarySuggestionStore>();
+        services.AddSingleton<ICustomGlossaryStore, FileSystemCustomGlossaryStore>();
         services.AddSingleton<IEpubExportService, FileSystemEpubExportService>();
         services.AddSingleton<ITextExportService, FileSystemTextExportService>();
 #pragma warning disable CA1416
