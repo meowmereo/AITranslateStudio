@@ -12,6 +12,8 @@ namespace AITranslateStudio.Infrastructure.Reviews;
 
 public sealed partial class FileSystemReviewService : IReviewService
 {
+    private sealed record CompletedJobChapterEntry(TranslationJob Job, string ChapterSourceFilePath, int ChapterNumber);
+
     private static readonly JsonSerializerSettings JsonSettings = new()
     {
         Formatting = Formatting.Indented,
@@ -29,27 +31,24 @@ public sealed partial class FileSystemReviewService : IReviewService
     {
         var jobs = await _jobService.LoadJobsAsync(workspace, cancellationToken).ConfigureAwait(false);
 
-        foreach (var job in jobs.Where(job => job.Status == TranslationJobStatus.Completed && job.Items.All(item => !string.IsNullOrWhiteSpace(item.OutputPath))))
+        foreach (var entry in ResolveLatestCompletedJobEntries(jobs))
         {
-            foreach (var chapterPath in ResolveJobChapterPaths(job))
+            var chapterNumber = ParseChapterNumber(entry.ChapterSourceFilePath);
+            if (IsReviewChapterDeletedForJob(workspace, chapterNumber, entry.Job))
             {
-                var chapterNumber = ParseChapterNumber(chapterPath);
-                if (IsReviewChapterDeletedForJob(workspace, chapterNumber, job))
-                {
-                    continue;
-                }
+                continue;
+            }
 
-                var existing = await LoadReviewChapterAsync(workspace, chapterNumber, cancellationToken).ConfigureAwait(false);
+            var existing = await LoadReviewChapterAsync(workspace, chapterNumber, cancellationToken).ConfigureAwait(false);
 
-                if (existing is null)
-                {
-                    ClearReviewChapterDeletedMarker(workspace, chapterNumber);
-                    await CreateDraftFromJobAsync(workspace, job, chapterPath, cancellationToken).ConfigureAwait(false);
-                }
-                else if (ShouldRefreshDraftFromJob(existing, job))
-                {
-                    await RefreshDraftFromJobAsync(workspace, existing, job, chapterPath, cancellationToken).ConfigureAwait(false);
-                }
+            if (existing is null)
+            {
+                ClearReviewChapterDeletedMarker(workspace, chapterNumber);
+                await CreateDraftFromJobAsync(workspace, entry.Job, entry.ChapterSourceFilePath, cancellationToken).ConfigureAwait(false);
+            }
+            else if (ShouldRefreshDraftFromJob(existing, entry.Job))
+            {
+                await RefreshDraftFromJobAsync(workspace, existing, entry.Job, entry.ChapterSourceFilePath, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -73,6 +72,21 @@ public sealed partial class FileSystemReviewService : IReviewService
         }
 
         return chapters.OrderBy(chapter => chapter.ChapterNumber).ToArray();
+    }
+
+    private static IReadOnlyList<CompletedJobChapterEntry> ResolveLatestCompletedJobEntries(IReadOnlyList<TranslationJob> jobs)
+    {
+        return jobs
+            .Where(job => job.Status == TranslationJobStatus.Completed && job.Items.All(item => !string.IsNullOrWhiteSpace(item.OutputPath)))
+            .SelectMany(job => ResolveJobChapterPaths(job).Select(chapterPath => new CompletedJobChapterEntry(job, chapterPath, ParseChapterNumber(chapterPath))))
+            .GroupBy(entry => entry.ChapterNumber)
+            .Select(group => group
+                .OrderByDescending(entry => entry.Job.UpdatedAtUtc)
+                .ThenByDescending(entry => entry.Job.CreatedAtUtc)
+                .ThenByDescending(entry => entry.Job.Id)
+                .First())
+            .OrderBy(entry => entry.ChapterNumber)
+            .ToArray();
     }
 
     public async Task<ReviewChapter?> LoadReviewChapterAsync(ProjectWorkspace workspace, int chapterNumber, CancellationToken cancellationToken = default)

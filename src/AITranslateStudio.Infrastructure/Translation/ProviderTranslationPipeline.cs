@@ -1,4 +1,5 @@
 using AITranslateStudio.Application.Dictionaries;
+using AITranslateStudio.Application.Diagnostics;
 using AITranslateStudio.Application.Prompts;
 using AITranslateStudio.Application.Providers;
 using AITranslateStudio.Application.Settings;
@@ -17,6 +18,7 @@ public sealed class ProviderTranslationPipeline : ITranslationPipeline
     private readonly IProviderKeySelector _keySelector;
     private readonly IProviderProfileService _providerProfileService;
     private readonly IAppSettingsService _settingsService;
+    private readonly IJobDebugLogSink _debugLog;
 
     public ProviderTranslationPipeline(
         IDictionaryService dictionaryService,
@@ -25,7 +27,8 @@ public sealed class ProviderTranslationPipeline : ITranslationPipeline
         IProviderResolver providerResolver,
         IProviderKeySelector keySelector,
         IProviderProfileService providerProfileService,
-        IAppSettingsService settingsService)
+        IAppSettingsService settingsService,
+        IJobDebugLogSink? debugLog = null)
     {
         _dictionaryService = dictionaryService;
         _promptBuilder = promptBuilder;
@@ -34,6 +37,7 @@ public sealed class ProviderTranslationPipeline : ITranslationPipeline
         _keySelector = keySelector;
         _providerProfileService = providerProfileService;
         _settingsService = settingsService;
+        _debugLog = debugLog ?? new JobDebugLogSink();
     }
 
     public async Task<TranslationPipelineResult> TranslateSegmentAsync(TranslationPipelineRequest request, CancellationToken cancellationToken = default)
@@ -57,6 +61,7 @@ public sealed class ProviderTranslationPipeline : ITranslationPipeline
         var failedKeyIds = new HashSet<Guid>();
         var activeProfile = request.ProviderProfile;
         var keyRequired = ProviderProfileRuntimeOptions.IsApiKeyRequired(activeProfile);
+        await WriteDebugAsync(request, "pipeline", "Prompt prepared for provider request.", $"ProtectedChars={protection.ProtectedText.Length} GlossaryMatches={protection.Matches.Count} Provider={activeProfile.Name} Model={activeProfile.ModelId}", cancellationToken).ConfigureAwait(false);
 
         for (var attempt = 1; attempt <= MaxAttempts; attempt++)
         {
@@ -70,6 +75,7 @@ public sealed class ProviderTranslationPipeline : ITranslationPipeline
             TranslationProviderResponse response;
             try
             {
+                await WriteDebugAsync(request, "provider", $"Calling provider attempt {attempt}/{MaxAttempts}.", $"Provider={activeProfile.Name} Model={activeProfile.ModelId} Key={(key?.DisplayName ?? "(no key)")}", cancellationToken).ConfigureAwait(false);
                 response = await provider.TranslateAsync(new TranslationProviderRequest
                 {
                     SourceText = protection.ProtectedText,
@@ -91,6 +97,7 @@ public sealed class ProviderTranslationPipeline : ITranslationPipeline
                 {
                     activeProfile = await _providerProfileService.MarkKeyUsedAsync(activeProfile.Id, key.Id, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
                 }
+                await WriteDebugAsync(request, "provider", "Provider response received.", $"InputTokens={response.InputTokens} OutputTokens={response.OutputTokens} Duration={response.Duration.TotalSeconds:N2}s Warnings={string.Join(" | ", response.Warnings)}", cancellationToken).ConfigureAwait(false);
             }
             catch (ProviderRequestException ex) when (ex.ShouldTryNextKey && key is not null)
             {
@@ -99,6 +106,7 @@ public sealed class ProviderTranslationPipeline : ITranslationPipeline
                     .MarkKeyFailedAsync(activeProfile.Id, key.Id, ex.Message, DateTimeOffset.UtcNow.AddMinutes(10), cancellationToken)
                     .ConfigureAwait(false);
                 warnings.Add($"Attempt {attempt}: provider key '{key.DisplayName}' failed with {ex.FailureKind}; trying next key.");
+                await WriteDebugAsync(request, "key", $"Provider key '{key.DisplayName}' failed with {ex.FailureKind}; trying next key.", ex.Message, cancellationToken).ConfigureAwait(false);
                 attempt--;
                 continue;
             }
@@ -107,6 +115,7 @@ public sealed class ProviderTranslationPipeline : ITranslationPipeline
 
             if (validation.IsValid)
             {
+                await WriteDebugAsync(request, "validation", "Provider output passed validation.", $"Attempts={attempt}", cancellationToken).ConfigureAwait(false);
                 return new TranslationPipelineResult
                 {
                     TranslatedText = _dictionaryService.Restore(protection, validation.CleanedText),
@@ -118,8 +127,30 @@ public sealed class ProviderTranslationPipeline : ITranslationPipeline
             }
 
             warnings.Add($"Attempt {attempt}: {string.Join(" ", validation.Issues)}");
+            await WriteDebugAsync(request, "validation", $"Provider output failed validation on attempt {attempt}.", string.Join(" ", validation.Issues), cancellationToken).ConfigureAwait(false);
         }
 
         throw new InvalidOperationException($"Provider output failed validation after {MaxAttempts} attempts: {warnings.LastOrDefault()}");
+    }
+
+    private Task WriteDebugAsync(TranslationPipelineRequest request, string category, string message, string? detail, CancellationToken cancellationToken)
+    {
+        var prefix = request.SegmentIndex is null
+            ? string.Empty
+            : $"Segment {request.SegmentIndex:0000}";
+        var chapter = string.IsNullOrWhiteSpace(request.ChapterSourceFilePath)
+            ? string.Empty
+            : Path.GetFileName(request.ChapterSourceFilePath);
+        var header = string.IsNullOrWhiteSpace(prefix)
+            ? message
+            : $"{prefix} {message}";
+
+        return _debugLog.WriteAsync(new JobDebugEvent
+        {
+            JobId = request.JobId,
+            Category = category,
+            Message = header,
+            Detail = string.IsNullOrWhiteSpace(chapter) ? detail : $"Chapter={chapter}{Environment.NewLine}{detail}"
+        }, cancellationToken);
     }
 }

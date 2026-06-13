@@ -99,7 +99,7 @@ public sealed class ProviderSystemTests
     [Fact]
     public async Task OpenAiCompatibleProvider_Should_PostChatCompletionAndParseResponse()
     {
-        var handler = new CapturingHandler("""{"choices":[{"message":{"content":"Xin chào"}}],"usage":{"prompt_tokens":10,"completion_tokens":3}}""");
+        var handler = new CapturingHandler("""{"model":"gpt-test","choices":[{"finish_reason":"stop","message":{"content":"Xin chào"}}],"usage":{"prompt_tokens":10,"completion_tokens":3,"total_tokens":13}}""");
         var provider = new OpenAiCompatibleTranslationProvider(new FakeHttpClientFactory(new HttpClient(handler)), new ServiceCollection().BuildServiceProvider());
 
         var response = await provider.TranslateAsync(new TranslationProviderRequest
@@ -118,6 +118,9 @@ public sealed class ProviderSystemTests
         response.TranslatedText.Should().Be("Xin chào");
         response.InputTokens.Should().Be(10);
         response.OutputTokens.Should().Be(3);
+        response.Warnings.Should().Contain("Model=gpt-test");
+        response.Warnings.Should().Contain("FinishReason=stop");
+        response.Warnings.Should().Contain("TotalTokens=13");
         handler.RequestUri!.ToString().Should().Be("https://example.test/v1/chat/completions");
         handler.Authorization.Should().Be("Bearer test-key");
         handler.RequestBody.Should().Contain("\"model\":\"real-model\"");
@@ -157,16 +160,21 @@ public sealed class ProviderSystemTests
         {
           "candidates": [
             {
+              "finishReason": "STOP",
               "content": {
                 "parts": [
                   { "text": "Xin chào" }
                 ]
-              }
+              },
+              "safetyRatings": [
+                { "category": "HARM_CATEGORY_DANGEROUS_CONTENT", "probability": "LOW" }
+              ]
             }
           ],
           "usageMetadata": {
             "promptTokenCount": 11,
-            "candidatesTokenCount": 4
+            "candidatesTokenCount": 4,
+            "totalTokenCount": 15
           }
         }
         """);
@@ -189,10 +197,53 @@ public sealed class ProviderSystemTests
         response.TranslatedText.Should().Be("Xin chào");
         response.InputTokens.Should().Be(11);
         response.OutputTokens.Should().Be(4);
+        response.Warnings.Should().Contain("FinishReason=STOP");
+        response.Warnings.Should().Contain("TotalTokens=15");
+        response.Warnings.Should().Contain(warning => warning.Contains("HARM_CATEGORY_DANGEROUS_CONTENT=LOW", StringComparison.Ordinal));
         handler.RequestUri!.ToString().Should().Be("https://generativelanguage.googleapis.com/v1beta/models/gemini-custom:generateContent");
         handler.GoogleApiKey.Should().Be("test-key");
         handler.RequestBody.Should().Contain("\"systemInstruction\"");
         handler.RequestBody.Should().Contain("\"maxOutputTokens\":1200");
+    }
+
+    [Fact]
+    public async Task GeminiProvider_Should_ReportSafetyBlockDetailsWhenResponseHasNoText()
+    {
+        var handler = new CapturingHandler("""
+        {
+          "promptFeedback": {
+            "blockReason": "SAFETY",
+            "safetyRatings": [
+              { "category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "probability": "HIGH" }
+            ]
+          },
+          "candidates": [
+            {
+              "finishReason": "SAFETY",
+              "safetyRatings": [
+                { "category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "probability": "HIGH" }
+              ]
+            }
+          ]
+        }
+        """);
+        var provider = new GeminiTranslationProvider(new FakeHttpClientFactory(new HttpClient(handler)), new ServiceCollection().BuildServiceProvider());
+
+        var translate = async () => await provider.TranslateAsync(new TranslationProviderRequest
+        {
+            SourceText = "blocked source",
+            Prompt = "Translate.",
+            Profile = new ProviderProfile
+            {
+                ProviderId = GeminiTranslationProvider.Id,
+                ModelId = "gemini-custom",
+                SettingsJson = """{"baseUrl":"https://generativelanguage.googleapis.com/v1beta"}"""
+            },
+            KeyReference = new ProviderKey { EncryptedSecretReference = "test-key" }
+        });
+
+        await translate.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*FinishReason=SAFETY*BlockReason=SAFETY*HARM_CATEGORY_SEXUALLY_EXPLICIT=HIGH*");
     }
 
     [Fact]

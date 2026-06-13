@@ -1,8 +1,9 @@
 using AITranslateStudio.Core.Dictionaries;
+using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AITranslateStudio.App.ViewModels;
 
-public sealed class DictionaryEntryRowViewModel
+public sealed partial class DictionaryEntryRowViewModel : ObservableObject
 {
     public DictionaryEntryRowViewModel(DictionaryEntry entry)
     {
@@ -12,26 +13,52 @@ public sealed class DictionaryEntryRowViewModel
         Type = entry.Type.ToString();
         LockMode = entry.LockMode.ToString();
         Priority = entry.Priority.ToString();
-        Enabled = entry.IsEnabled ? "Yes" : "No";
+        IsEnabled = entry.IsEnabled;
         Scope = entry.Scope.ToString();
         Note = entry.Note;
     }
 
     public DictionaryEntry Entry { get; }
 
-    public string Source { get; }
+    [ObservableProperty]
+    private bool _isSelected;
 
-    public string Target { get; }
+    [ObservableProperty]
+    private string _source;
 
-    public string Type { get; }
+    [ObservableProperty]
+    private string _target;
 
-    public string LockMode { get; }
+    [ObservableProperty]
+    private string _type;
 
-    public string Priority { get; }
+    [ObservableProperty]
+    private string _lockMode;
 
-    public string Enabled { get; }
+    [ObservableProperty]
+    private string _priority;
 
-    public string Scope { get; }
+    [ObservableProperty]
+    private bool _isEnabled;
 
-    public string Note { get; }
+    [ObservableProperty]
+    private string _scope;
+
+    [ObservableProperty]
+    private string _note;
+
+    public DictionaryEntry ToEntry()
+    {
+        return new DictionaryEntry
+        {
+            Source = Source.Trim(),
+            Target = Target.Trim(),
+            Type = Enum.TryParse<DictionaryEntryType>(Type, out var type) ? type : DictionaryEntryType.GeneralTerm,
+            LockMode = Enum.TryParse<DictionaryLockMode>(LockMode, out var lockMode) ? lockMode : DictionaryLockMode.Token,
+            Priority = int.TryParse(Priority, out var priority) ? priority : 0,
+            IsEnabled = IsEnabled,
+            Scope = Enum.TryParse<DictionaryScope>(Scope, out var scope) ? scope : DictionaryScope.Project,
+            Note = Note.Trim()
+        };
+    }
 }

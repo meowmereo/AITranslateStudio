@@ -126,6 +126,31 @@ public sealed class FileSystemReviewServiceTests
     }
 
     [Fact]
+    public async Task LoadReviewQueueAsync_Should_CreateDraftFromLatestCompletedJobForSameChapter()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var firstJob = await CreateCompletedJobAsync(root, "Old translation.");
+            firstJob = firstJob with { UpdatedAtUtc = DateTimeOffset.UtcNow.AddMinutes(-10) };
+            var secondJob = await CreateCompletedJobAsync(root, "New translation.");
+            secondJob = secondJob with { UpdatedAtUtc = DateTimeOffset.UtcNow };
+            var service = new FileSystemReviewService(new FakeJobService([firstJob, secondJob]));
+
+            await service.LoadReviewQueueAsync(workspace);
+            var draftText = await service.LoadDraftTextAsync(workspace, 1);
+
+            draftText.Should().Be("New translation.");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task LoadReviewQueueAsync_Should_NotRefreshManualReviewingDraftFromNewerCompletedJob()
     {
         var root = CreateProjectRoot();

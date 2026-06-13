@@ -22,6 +22,10 @@ public sealed record JobExecutionOptions
 
     public string? PreTranslationGlossaryName { get; init; }
 
+    public bool UseSelectedPreTranslationGlossaryEntriesOnly { get; init; }
+
+    public IReadOnlyList<string> SelectedPreTranslationGlossaryEntryIds { get; init; } = [];
+
     public bool ReplaceGlossaryRawWithTags { get; init; } = true;
 
     public bool RestoreGlossaryTagsAfterTranslation { get; init; } = true;

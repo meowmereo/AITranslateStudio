@@ -238,6 +238,64 @@ public sealed class FileSystemTranslationJobServiceTests
     }
 
     [Fact]
+    public async Task RunJobAsync_Should_PreConvertOnlySelectedGlossaryEntriesWhenConfigured()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var chapterPath = await CreateSegmentPlanAsync(workspace);
+            var glossaryStore = new FileSystemCustomGlossaryStore();
+            var selectedEntry = new CustomGlossaryEntry
+            {
+                RawText = "First paragraph",
+                TargetText = "Đoạn đầu",
+                Tag = "first"
+            };
+            var ignoredEntry = new CustomGlossaryEntry
+            {
+                RawText = "Second paragraph",
+                TargetText = "Đoạn sau",
+                Tag = "second"
+            };
+            var glossary = await glossaryStore.SaveAsync(workspace, new CustomGlossary
+            {
+                Name = "Main Glossy",
+                Entries = [selectedEntry, ignoredEntry]
+            });
+            var service = CreateService(customGlossaryStore: glossaryStore);
+            var job = await service.CreateTranslateJobAsync(
+                workspace,
+                chapterPath,
+                CreateProviderProfile(),
+                CreatePromptProfile(),
+                new SegmentSettings { TargetTokens = 6, MaximumTokens = 20 },
+                new JobExecutionOptions
+                {
+                    EnablePreTranslationGlossary = true,
+                    PreTranslationGlossaryId = glossary.Id,
+                    PreTranslationGlossaryName = glossary.Name,
+                    UseSelectedPreTranslationGlossaryEntriesOnly = true,
+                    SelectedPreTranslationGlossaryEntryIds = [selectedEntry.Id],
+                    ReplaceGlossaryRawWithTags = true,
+                    RestoreGlossaryTagsAfterTranslation = true
+                });
+
+            var completedJob = await service.RunJobAsync(workspace, job.Id);
+            var outputText = string.Join("\n", await Task.WhenAll(completedJob.Items.Select(item => File.ReadAllTextAsync(item.OutputPath!))));
+
+            outputText.Should().Contain("Đoạn đầu");
+            outputText.Should().Contain("Second paragraph");
+            outputText.Should().NotContain("Đoạn sau");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ResumeJobAsync_Should_RetryFailedSegments()
     {
         var root = CreateProjectRoot();
@@ -258,6 +316,72 @@ public sealed class FileSystemTranslationJobServiceTests
             var failedJob = await service.RunJobAsync(workspace, job.Id);
 
             failedJob.Status.Should().Be(TranslationJobStatus.Failed);
+
+            var resumedJob = await service.ResumeJobAsync(workspace, job.Id);
+
+            resumedJob.Status.Should().Be(TranslationJobStatus.Completed);
+            resumedJob.FailedSegments.Should().Be(0);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RunJobAsync_Should_RetryFailedSegmentsWhenRunAgain()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var chapterPath = await CreateSegmentPlanAsync(workspace);
+            var pipeline = new FailOncePipeline();
+            var service = CreateService(pipeline);
+            var job = await service.CreateTranslateJobAsync(
+                workspace,
+                chapterPath,
+                CreateProviderProfile(),
+                CreatePromptProfile(),
+                new SegmentSettings(),
+                new JobExecutionOptions { RetryCount = 1 });
+            var failedJob = await service.RunJobAsync(workspace, job.Id);
+
+            failedJob.Status.Should().Be(TranslationJobStatus.Failed);
+
+            var rerunJob = await service.RunJobAsync(workspace, job.Id);
+
+            rerunJob.Status.Should().Be(TranslationJobStatus.Completed);
+            rerunJob.FailedSegments.Should().Be(0);
+            rerunJob.CompletedSegments.Should().Be(rerunJob.TotalSegments);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ResumeJobAsync_Should_RecoverStaleRunningJob()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var chapterPath = await CreateSegmentPlanAsync(workspace);
+            var pipeline = new FailOncePipeline();
+            var service = CreateService(pipeline);
+            var job = await service.CreateTranslateJobAsync(
+                workspace,
+                chapterPath,
+                CreateProviderProfile(),
+                CreatePromptProfile(),
+                new SegmentSettings(),
+                new JobExecutionOptions { RetryCount = 1 });
+            var failedJob = await service.RunJobAsync(workspace, job.Id);
+            await WriteJobAsync(root, failedJob with { Status = TranslationJobStatus.Running });
 
             var resumedJob = await service.ResumeJobAsync(workspace, job.Id);
 

@@ -46,6 +46,7 @@ public sealed class OpenAiCompatibleTranslationProvider : IAiTranslationProvider
         {
             Content = new StringContent(BuildPayload(request, settings), Encoding.UTF8, "application/json")
         };
+        httpRequest.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         if (!string.IsNullOrWhiteSpace(apiKey))
         {
             httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
@@ -58,17 +59,18 @@ public sealed class OpenAiCompatibleTranslationProvider : IAiTranslationProvider
 
         if (!response.IsSuccessStatusCode)
         {
-            throw new ProviderRequestException(ClassifyFailure(response.StatusCode, responseText), $"Provider request failed with {(int)response.StatusCode}: {TrimForError(responseText)}");
+            throw new ProviderRequestException(ClassifyFailure(response.StatusCode, responseText), $"Provider request failed with {(int)response.StatusCode}: {ExtractErrorMessage(responseText)}");
         }
 
         var json = JObject.Parse(responseText);
-        var translated = json["choices"]?.FirstOrDefault()?["message"]?["content"]?.Value<string>()
-            ?? json["choices"]?.FirstOrDefault()?["text"]?.Value<string>()
+        var choice = json["choices"]?.FirstOrDefault();
+        var translated = choice?["message"]?["content"]?.Value<string>()
+            ?? choice?["text"]?.Value<string>()
             ?? string.Empty;
 
         if (string.IsNullOrWhiteSpace(translated))
         {
-            throw new InvalidOperationException("Provider response did not contain translated text.");
+            throw new InvalidOperationException(CreateEmptyResponseError(json));
         }
 
         return new TranslationProviderResponse
@@ -76,7 +78,8 @@ public sealed class OpenAiCompatibleTranslationProvider : IAiTranslationProvider
             TranslatedText = translated.Trim(),
             InputTokens = json["usage"]?["prompt_tokens"]?.Value<int>() ?? EstimateTokens(request.Prompt + request.SourceText),
             OutputTokens = json["usage"]?["completion_tokens"]?.Value<int>() ?? EstimateTokens(translated),
-            Duration = stopwatch.Elapsed
+            Duration = stopwatch.Elapsed,
+            Warnings = BuildWarnings(json, choice)
         };
     }
 
@@ -151,9 +154,38 @@ public sealed class OpenAiCompatibleTranslationProvider : IAiTranslationProvider
         return payload.ToString(Formatting.None);
     }
 
+    private static string ExtractErrorMessage(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return "empty provider error response";
+        }
+
+        try
+        {
+            var json = JObject.Parse(value);
+            var message = json["error"]?["message"]?.Value<string>()
+                ?? json["message"]?.Value<string>()
+                ?? json["error"]?.Value<string>();
+            if (!string.IsNullOrWhiteSpace(message))
+            {
+                return TrimForError(message);
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        return TrimForError(value);
+    }
+
     private static string TrimForError(string value)
     {
-        return value.Length <= 500 ? value : value[..500];
+        var normalized = value.Replace("\r\n", " ", StringComparison.Ordinal)
+            .Replace('\r', ' ')
+            .Replace('\n', ' ')
+            .Trim();
+        return normalized.Length <= 500 ? normalized : normalized[..500];
     }
 
     private static ProviderFailureKind ClassifyFailure(System.Net.HttpStatusCode statusCode, string responseText)
@@ -167,17 +199,81 @@ public sealed class OpenAiCompatibleTranslationProvider : IAiTranslationProvider
 
         if ((int)statusCode == 429)
         {
-            return text.Contains("quota", StringComparison.Ordinal) || text.Contains("insufficient_quota", StringComparison.Ordinal)
+            return text.Contains("quota", StringComparison.Ordinal)
+                || text.Contains("insufficient_quota", StringComparison.Ordinal)
+                || text.Contains("billing", StringComparison.Ordinal)
                 ? ProviderFailureKind.QuotaExceeded
                 : ProviderFailureKind.RateLimit;
         }
 
-        if (text.Contains("quota", StringComparison.Ordinal))
+        if (text.Contains("quota", StringComparison.Ordinal)
+            || text.Contains("insufficient_quota", StringComparison.Ordinal)
+            || text.Contains("billing", StringComparison.Ordinal))
         {
             return ProviderFailureKind.QuotaExceeded;
         }
 
+        if (text.Contains("rate_limit", StringComparison.Ordinal)
+            || text.Contains("rate limit", StringComparison.Ordinal)
+            || text.Contains("too many requests", StringComparison.Ordinal))
+        {
+            return ProviderFailureKind.RateLimit;
+        }
+
         return ProviderFailureKind.Unknown;
+    }
+
+    private static string CreateEmptyResponseError(JObject json)
+    {
+        var details = new List<string>();
+        var choice = json["choices"]?.FirstOrDefault();
+        var finishReason = choice?["finish_reason"]?.Value<string>();
+        var refusal = choice?["message"]?["refusal"]?.Value<string>();
+        var model = json["model"]?.Value<string>();
+
+        if (!string.IsNullOrWhiteSpace(model))
+        {
+            details.Add($"Model={model}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(finishReason))
+        {
+            details.Add($"FinishReason={finishReason}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(refusal))
+        {
+            details.Add($"Refusal={TrimForError(refusal)}");
+        }
+
+        return details.Count == 0
+            ? "Provider response did not contain translated text."
+            : $"Provider response did not contain translated text. {string.Join("; ", details)}";
+    }
+
+    private static IReadOnlyList<string> BuildWarnings(JObject json, JToken? choice)
+    {
+        var warnings = new List<string>();
+        var model = json["model"]?.Value<string>();
+        var finishReason = choice?["finish_reason"]?.Value<string>();
+        var totalTokens = json["usage"]?["total_tokens"]?.Value<int>();
+
+        if (!string.IsNullOrWhiteSpace(model))
+        {
+            warnings.Add($"Model={model}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(finishReason))
+        {
+            warnings.Add($"FinishReason={finishReason}");
+        }
+
+        if (totalTokens is not null)
+        {
+            warnings.Add($"TotalTokens={totalTokens.Value}");
+        }
+
+        return warnings;
     }
 
     private static int EstimateTokens(string text)

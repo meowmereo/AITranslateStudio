@@ -1,4 +1,5 @@
 using AITranslateStudio.Application.Jobs;
+using AITranslateStudio.Application.Diagnostics;
 using AITranslateStudio.Application.PreTranslation;
 using AITranslateStudio.Application.Projects;
 using AITranslateStudio.Application.Segments;
@@ -30,15 +31,18 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
     private readonly ISegmentService _segmentService;
     private readonly ITranslationPipeline _translationPipeline;
     private readonly ICustomGlossaryStore _customGlossaryStore;
+    private readonly IJobDebugLogSink _debugLog;
 
     public FileSystemTranslationJobService(
         ISegmentService segmentService,
         ITranslationPipeline translationPipeline,
-        ICustomGlossaryStore customGlossaryStore)
+        ICustomGlossaryStore customGlossaryStore,
+        IJobDebugLogSink? debugLog = null)
     {
         _segmentService = segmentService;
         _translationPipeline = translationPipeline;
         _customGlossaryStore = customGlossaryStore;
+        _debugLog = debugLog ?? new JobDebugLogSink();
     }
 
     public async Task<TranslationJob> CreateTranslateJobAsync(ProjectWorkspace workspace, string chapterSourceFilePath, ProviderProfile providerProfile, PromptProfile promptProfile, CancellationToken cancellationToken = default)
@@ -175,12 +179,15 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
 
         if (job.Status is TranslationJobStatus.Completed or TranslationJobStatus.Cancelled)
         {
+            await WriteDebugAsync(job.Id, "job", $"Run skipped because job is {job.Status}.", null, cancellationToken).ConfigureAwait(false);
             return job;
         }
 
         job = await EnsureJobItemsAsync(workspace, job, cancellationToken).ConfigureAwait(false);
+        job = PrepareJobForRun(job);
         job = job with { Status = TranslationJobStatus.Running, UpdatedAtUtc = DateTimeOffset.UtcNow };
         await SaveJobAsync(workspace, job, cancellationToken).ConfigureAwait(false);
+        await WriteDebugAsync(job.Id, "job", $"Job started with {job.Items.Count} segment(s).", $"Provider={job.ProviderProfile.Name} ({job.ProviderProfile.ProviderId}) Model={job.ProviderProfile.ModelId} Prompt={job.PromptProfile.Name}", cancellationToken).ConfigureAwait(false);
 
         var rateLimiter = new JobRateLimiter(NormalizeExecutionOptions(job.ExecutionOptions));
 
@@ -204,10 +211,16 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
 
             if (currentItem.Status == TranslationJobItemStatus.Completed)
             {
+                await WriteDebugAsync(job.Id, "segment", $"Skipped completed segment {currentItem.SegmentIndex:0000}.", Path.GetFileName(ResolveItemChapterPath(job, currentItem)), cancellationToken).ConfigureAwait(false);
                 continue;
             }
 
-            await rateLimiter.WaitAsync(EstimateTokens(currentItem.SourceText), cancellationToken).ConfigureAwait(false);
+            var wait = await rateLimiter.WaitAsync(EstimateTokens(currentItem.SourceText), cancellationToken).ConfigureAwait(false);
+            if (wait > TimeSpan.Zero)
+            {
+                await WriteDebugAsync(job.Id, "rate-limit", $"Waited {wait.TotalSeconds:N1}s for API rate limit.", $"RPM={job.ExecutionOptions.RequestsPerMinute} TPM={job.ExecutionOptions.TokensPerMinute} RPD={job.ExecutionOptions.RequestsPerDay}", cancellationToken).ConfigureAwait(false);
+            }
+
             job = await ExecuteItemAsync(workspace, job, currentItem, cancellationToken).ConfigureAwait(false);
         }
 
@@ -222,6 +235,7 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
             UpdatedAtUtc = DateTimeOffset.UtcNow
         };
         await SaveJobAsync(workspace, job, cancellationToken).ConfigureAwait(false);
+        await WriteDebugAsync(job.Id, "job", $"Job finished with status {job.Status}.", $"{job.CompletedSegments}/{job.TotalSegments} completed, {job.FailedSegments} failed.", cancellationToken).ConfigureAwait(false);
         return job;
     }
 
@@ -309,19 +323,17 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
     {
         var job = await RequireJobAsync(workspace, jobId, cancellationToken).ConfigureAwait(false);
 
-        if (job.Status != TranslationJobStatus.Paused && job.Status != TranslationJobStatus.Failed)
+        if (job.Status != TranslationJobStatus.Paused
+            && job.Status != TranslationJobStatus.Failed
+            && job.Status != TranslationJobStatus.Running)
         {
             return job;
         }
 
-        var resetItems = job.Items.Select(item => item.Status == TranslationJobItemStatus.Failed && item.RetryCount < MaxRetries
-            ? item with { Status = TranslationJobItemStatus.Pending, ErrorMessage = null }
-            : item).ToList();
-
         job = job with
         {
             Status = TranslationJobStatus.Pending,
-            Items = resetItems,
+            Items = ResetRetryableFailedItems(job).ToList(),
             UpdatedAtUtc = DateTimeOffset.UtcNow
         };
 
@@ -363,6 +375,7 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
             UpdatedAtUtc = DateTimeOffset.UtcNow
         };
         await SaveJobAsync(workspace, job, cancellationToken).ConfigureAwait(false);
+        await WriteDebugAsync(job.Id, "segment", $"Segment {item.SegmentIndex:0000} started.", BuildSegmentDebugDetail(job, item), cancellationToken).ConfigureAwait(false);
 
         var executionOptions = NormalizeExecutionOptions(job.ExecutionOptions);
         Exception? lastException = null;
@@ -371,6 +384,7 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
         {
             try
             {
+                await WriteDebugAsync(job.Id, "request", $"Segment {item.SegmentIndex:0000} request attempt {attempt}/{executionOptions.RetryCount}.", TrimForDebug(item.SourceText), cancellationToken).ConfigureAwait(false);
                 using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeoutCts.CancelAfter(TimeSpan.FromSeconds(executionOptions.TimeoutSeconds));
 
@@ -381,7 +395,10 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
                     Workspace = workspace,
                     SourceText = preTranslated.Text,
                     ProviderProfile = job.ProviderProfile,
-                    PromptProfile = job.PromptProfile
+                    PromptProfile = job.PromptProfile,
+                    JobId = job.Id,
+                    ChapterSourceFilePath = ResolveItemChapterPath(job, item),
+                    SegmentIndex = item.SegmentIndex
                 }, timeoutCts.Token).ConfigureAwait(false);
 
                 var translatedText = RestorePreTranslationGlossary(result.TranslatedText, preTranslated, executionOptions);
@@ -391,6 +408,7 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
                 }
 
                 var outputPath = await WriteSegmentOutputAsync(workspace, job, item, translatedText, cancellationToken).ConfigureAwait(false);
+                await WriteDebugAsync(job.Id, "response", $"Segment {item.SegmentIndex:0000} translated.", $"Output={outputPath}{Environment.NewLine}{TrimForDebug(translatedText)}", cancellationToken).ConfigureAwait(false);
                 var completedItem = runningItem with
                 {
                     Status = TranslationJobItemStatus.Completed,
@@ -417,6 +435,7 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
             if (attempt < executionOptions.RetryCount)
             {
                 await AppendJobLogAsync(workspace, job.Id, $"Segment {item.SegmentIndex:0000} attempt {attempt} failed: {lastException?.Message}", cancellationToken).ConfigureAwait(false);
+                await WriteDebugAsync(job.Id, "retry", $"Segment {item.SegmentIndex:0000} attempt {attempt} failed. Retrying.", lastException?.Message, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -425,7 +444,7 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
             var failedItem = runningItem with
             {
                 Status = TranslationJobItemStatus.Failed,
-                RetryCount = runningItem.RetryCount + 1,
+                RetryCount = runningItem.RetryCount + executionOptions.RetryCount,
                 ErrorMessage = lastException.Message
             };
 
@@ -435,11 +454,28 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
                 UpdatedAtUtc = DateTimeOffset.UtcNow
             };
             await AppendJobLogAsync(workspace, job.Id, $"Segment {item.SegmentIndex:0000} failed: {lastException.Message}", cancellationToken).ConfigureAwait(false);
+            await WriteDebugAsync(job.Id, "error", $"Segment {item.SegmentIndex:0000} failed.", lastException.Message, cancellationToken).ConfigureAwait(false);
             await SaveJobAsync(workspace, job, cancellationToken).ConfigureAwait(false);
             return job;
         }
 
         return job;
+    }
+
+    private static TranslationJob PrepareJobForRun(TranslationJob job)
+    {
+        return job with
+        {
+            Items = ResetRetryableFailedItems(job).ToList(),
+            LastErrorMessage = null
+        };
+    }
+
+    private static IEnumerable<TranslationJobItem> ResetRetryableFailedItems(TranslationJob job)
+    {
+        return job.Items.Select(item => item.Status == TranslationJobItemStatus.Failed && item.RetryCount < MaxRetries
+            ? item with { Status = TranslationJobItemStatus.Pending, ErrorMessage = null }
+            : item);
     }
 
     private static TranslationJob ReplaceItem(TranslationJob job, TranslationJobItem item)
@@ -491,7 +527,12 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
             RequestsPerDay = Math.Max(0, options.RequestsPerDay),
             SpeedMode = string.IsNullOrWhiteSpace(options.SpeedMode) ? DefaultExecutionOptions.SpeedMode : options.SpeedMode.Trim(),
             PreTranslationGlossaryId = string.IsNullOrWhiteSpace(options.PreTranslationGlossaryId) ? null : options.PreTranslationGlossaryId.Trim(),
-            PreTranslationGlossaryName = string.IsNullOrWhiteSpace(options.PreTranslationGlossaryName) ? null : options.PreTranslationGlossaryName.Trim()
+            PreTranslationGlossaryName = string.IsNullOrWhiteSpace(options.PreTranslationGlossaryName) ? null : options.PreTranslationGlossaryName.Trim(),
+            SelectedPreTranslationGlossaryEntryIds = options.SelectedPreTranslationGlossaryEntryIds
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Select(id => id.Trim())
+                .Distinct(StringComparer.Ordinal)
+                .ToArray()
         };
     }
 
@@ -502,7 +543,26 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
             return null;
         }
 
-        return await _customGlossaryStore.LoadAsync(workspace, options.PreTranslationGlossaryId, cancellationToken).ConfigureAwait(false);
+        var glossary = await _customGlossaryStore.LoadAsync(workspace, options.PreTranslationGlossaryId, cancellationToken).ConfigureAwait(false);
+        if (glossary is null || !options.UseSelectedPreTranslationGlossaryEntriesOnly)
+        {
+            return glossary;
+        }
+
+        var selectedIds = options.SelectedPreTranslationGlossaryEntryIds
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .ToHashSet(StringComparer.Ordinal);
+        if (selectedIds.Count == 0)
+        {
+            return glossary with { Entries = [] };
+        }
+
+        return glossary with
+        {
+            Entries = glossary.Entries
+                .Where(entry => selectedIds.Contains(entry.Id))
+                .ToArray()
+        };
     }
 
     private static PreTranslatedSegment ApplyPreTranslationGlossary(string sourceText, CustomGlossary? glossary, JobExecutionOptions options)
@@ -584,6 +644,33 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
         await File.AppendAllTextAsync(logPath, $"{DateTimeOffset.UtcNow:O} {jobId:N} {message}{Environment.NewLine}", cancellationToken).ConfigureAwait(false);
     }
 
+    private Task WriteDebugAsync(Guid jobId, string category, string message, string? detail, CancellationToken cancellationToken)
+    {
+        return _debugLog.WriteAsync(new JobDebugEvent
+        {
+            JobId = jobId,
+            Category = category,
+            Message = message,
+            Detail = detail
+        }, cancellationToken);
+    }
+
+    private static string BuildSegmentDebugDetail(TranslationJob job, TranslationJobItem item)
+    {
+        return string.Join(Environment.NewLine,
+        [
+            $"Chapter={Path.GetFileName(ResolveItemChapterPath(job, item))}",
+            $"Characters={item.SourceText.Length}",
+            TrimForDebug(item.SourceText)
+        ]);
+    }
+
+    private static string TrimForDebug(string text)
+    {
+        var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Trim();
+        return normalized.Length <= 800 ? normalized : normalized[..800] + " ...";
+    }
+
     private static string GetJobPath(ProjectWorkspace workspace, Guid jobId)
     {
         return Path.Combine(workspace.RootPath, "work", "jobs", $"{jobId:N}.json");
@@ -632,13 +719,14 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
             _options = options;
         }
 
-        public async Task WaitAsync(int tokenCount, CancellationToken cancellationToken)
+        public async Task<TimeSpan> WaitAsync(int tokenCount, CancellationToken cancellationToken)
         {
             if (!_options.EnableApiRateLimit)
             {
-                return;
+                return TimeSpan.Zero;
             }
 
+            var totalDelay = TimeSpan.Zero;
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -654,7 +742,7 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
                     _minuteRequests++;
                     _minuteTokens += tokenCount;
                     _dayRequests++;
-                    return;
+                    return totalDelay;
                 }
 
                 var delayUntil = minuteLimitReached
@@ -666,6 +754,7 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
                     delay = TimeSpan.FromMilliseconds(250);
                 }
 
+                totalDelay += delay;
                 await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
             }
         }

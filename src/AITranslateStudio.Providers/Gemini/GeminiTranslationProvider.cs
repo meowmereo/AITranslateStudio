@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System.Diagnostics;
+using System.Net.Http.Headers;
 using System.Text;
 
 namespace AITranslateStudio.Providers.Gemini;
@@ -45,6 +46,7 @@ public sealed class GeminiTranslationProvider : IAiTranslationProvider
         {
             Content = new StringContent(BuildPayload(request), Encoding.UTF8, "application/json")
         };
+        httpRequest.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         httpRequest.Headers.Add("x-goog-api-key", apiKey);
 
         var stopwatch = Stopwatch.StartNew();
@@ -54,20 +56,18 @@ public sealed class GeminiTranslationProvider : IAiTranslationProvider
 
         if (!response.IsSuccessStatusCode)
         {
-            throw new ProviderRequestException(ClassifyFailure(response.StatusCode, responseText), $"Gemini request failed with {(int)response.StatusCode}: {TrimForError(responseText)}");
+            throw new ProviderRequestException(ClassifyFailure(response.StatusCode, responseText), $"Gemini request failed with {(int)response.StatusCode}: {ExtractErrorMessage(responseText)}");
         }
 
         var json = JObject.Parse(responseText);
-        var translated = string.Concat(json["candidates"]?.FirstOrDefault()?["content"]?["parts"]?
+        var candidate = json["candidates"]?.FirstOrDefault();
+        var translated = string.Concat(candidate?["content"]?["parts"]?
             .Select(part => part?["text"]?.Value<string>())
             .Where(text => !string.IsNullOrWhiteSpace(text)) ?? []);
 
         if (string.IsNullOrWhiteSpace(translated))
         {
-            var finishReason = json["candidates"]?.FirstOrDefault()?["finishReason"]?.Value<string>();
-            throw new InvalidOperationException(string.IsNullOrWhiteSpace(finishReason)
-                ? "Gemini response did not contain translated text."
-                : $"Gemini response did not contain translated text. FinishReason={finishReason}");
+            throw new InvalidOperationException(CreateEmptyResponseError(json));
         }
 
         return new TranslationProviderResponse
@@ -75,7 +75,8 @@ public sealed class GeminiTranslationProvider : IAiTranslationProvider
             TranslatedText = translated.Trim(),
             InputTokens = json["usageMetadata"]?["promptTokenCount"]?.Value<int>() ?? EstimateTokens(request.Prompt + request.SourceText),
             OutputTokens = json["usageMetadata"]?["candidatesTokenCount"]?.Value<int>() ?? EstimateTokens(translated),
-            Duration = stopwatch.Elapsed
+            Duration = stopwatch.Elapsed,
+            Warnings = BuildWarnings(json, candidate)
         };
     }
 
@@ -183,6 +184,61 @@ public sealed class GeminiTranslationProvider : IAiTranslationProvider
         return payload.ToString(Formatting.None);
     }
 
+    private static string CreateEmptyResponseError(JObject json)
+    {
+        var details = new List<string>();
+        var finishReason = json["candidates"]?.FirstOrDefault()?["finishReason"]?.Value<string>();
+        var blockReason = json["promptFeedback"]?["blockReason"]?.Value<string>();
+        var safetyRatings = ReadSafetyRatings(json);
+
+        if (!string.IsNullOrWhiteSpace(finishReason))
+        {
+            details.Add($"FinishReason={finishReason}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(blockReason))
+        {
+            details.Add($"BlockReason={blockReason}");
+        }
+
+        if (safetyRatings.Count > 0)
+        {
+            details.Add($"Safety={string.Join(", ", safetyRatings)}");
+        }
+
+        return details.Count == 0
+            ? "Gemini response did not contain translated text."
+            : $"Gemini response did not contain translated text. {string.Join("; ", details)}";
+    }
+
+    private static IReadOnlyList<string> ReadSafetyRatings(JObject json)
+    {
+        var ratings = new List<string>();
+        var candidateRatings = json["candidates"]?.FirstOrDefault()?["safetyRatings"]?.Children() ?? Enumerable.Empty<JToken>();
+        foreach (var rating in candidateRatings)
+        {
+            var category = rating?["category"]?.Value<string>();
+            var probability = rating?["probability"]?.Value<string>();
+            if (!string.IsNullOrWhiteSpace(category) || !string.IsNullOrWhiteSpace(probability))
+            {
+                ratings.Add($"{category ?? "Unknown"}={probability ?? "Unknown"}");
+            }
+        }
+
+        var promptRatings = json["promptFeedback"]?["safetyRatings"]?.Children() ?? Enumerable.Empty<JToken>();
+        foreach (var rating in promptRatings)
+        {
+            var category = rating?["category"]?.Value<string>();
+            var probability = rating?["probability"]?.Value<string>();
+            if (!string.IsNullOrWhiteSpace(category) || !string.IsNullOrWhiteSpace(probability))
+            {
+                ratings.Add($"{category ?? "Unknown"}={probability ?? "Unknown"}");
+            }
+        }
+
+        return ratings.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
     private static ProviderFailureKind ClassifyFailure(System.Net.HttpStatusCode statusCode, string responseText)
     {
         var text = responseText.ToLowerInvariant();
@@ -195,21 +251,94 @@ public sealed class GeminiTranslationProvider : IAiTranslationProvider
         if ((int)statusCode == 429)
         {
             return text.Contains("quota", StringComparison.Ordinal)
+                || text.Contains("resource_exhausted", StringComparison.Ordinal)
+                || text.Contains("billing", StringComparison.Ordinal)
                 ? ProviderFailureKind.QuotaExceeded
                 : ProviderFailureKind.RateLimit;
         }
 
-        if (text.Contains("quota", StringComparison.Ordinal))
+        if (text.Contains("quota", StringComparison.Ordinal)
+            || text.Contains("resource_exhausted", StringComparison.Ordinal)
+            || text.Contains("billing", StringComparison.Ordinal))
         {
             return ProviderFailureKind.QuotaExceeded;
+        }
+
+        if (text.Contains("rate", StringComparison.Ordinal)
+            || text.Contains("too many requests", StringComparison.Ordinal))
+        {
+            return ProviderFailureKind.RateLimit;
         }
 
         return ProviderFailureKind.Unknown;
     }
 
+    private static string ExtractErrorMessage(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return "empty provider error response";
+        }
+
+        try
+        {
+            var json = JObject.Parse(value);
+            var message = json["error"]?["message"]?.Value<string>()
+                ?? json["message"]?.Value<string>()
+                ?? json["error"]?.Value<string>();
+            var status = json["error"]?["status"]?.Value<string>();
+            if (!string.IsNullOrWhiteSpace(message))
+            {
+                return string.IsNullOrWhiteSpace(status)
+                    ? TrimForError(message)
+                    : $"{status}: {TrimForError(message)}";
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        return TrimForError(value);
+    }
+
     private static string TrimForError(string value)
     {
-        return value.Length <= 500 ? value : value[..500];
+        var normalized = value.Replace("\r\n", " ", StringComparison.Ordinal)
+            .Replace('\r', ' ')
+            .Replace('\n', ' ')
+            .Trim();
+        return normalized.Length <= 500 ? normalized : normalized[..500];
+    }
+
+    private static IReadOnlyList<string> BuildWarnings(JObject json, JToken? candidate)
+    {
+        var warnings = new List<string>();
+        var finishReason = candidate?["finishReason"]?.Value<string>();
+        var blockReason = json["promptFeedback"]?["blockReason"]?.Value<string>();
+        var totalTokens = json["usageMetadata"]?["totalTokenCount"]?.Value<int>();
+        var safetyRatings = ReadSafetyRatings(json);
+
+        if (!string.IsNullOrWhiteSpace(finishReason))
+        {
+            warnings.Add($"FinishReason={finishReason}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(blockReason))
+        {
+            warnings.Add($"BlockReason={blockReason}");
+        }
+
+        if (totalTokens is not null)
+        {
+            warnings.Add($"TotalTokens={totalTokens.Value}");
+        }
+
+        if (safetyRatings.Count > 0)
+        {
+            warnings.Add($"Safety={string.Join(", ", safetyRatings)}");
+        }
+
+        return warnings;
     }
 
     private static int EstimateTokens(string text)

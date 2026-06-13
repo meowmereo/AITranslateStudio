@@ -13,4 +13,10 @@ public sealed record TranslationPipelineRequest
     public ProviderProfile ProviderProfile { get; init; } = new();
 
     public PromptProfile PromptProfile { get; init; } = new();
+
+    public Guid? JobId { get; init; }
+
+    public string ChapterSourceFilePath { get; init; } = string.Empty;
+
+    public int? SegmentIndex { get; init; }
 }

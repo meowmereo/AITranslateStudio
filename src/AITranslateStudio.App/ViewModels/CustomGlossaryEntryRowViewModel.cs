@@ -5,15 +5,15 @@ namespace AITranslateStudio.App.ViewModels;
 
 public sealed partial class CustomGlossaryEntryRowViewModel : ObservableObject
 {
-    private readonly string _id;
-
     public CustomGlossaryEntryRowViewModel(CustomGlossaryEntry entry)
     {
-        _id = string.IsNullOrWhiteSpace(entry.Id) ? Guid.NewGuid().ToString("N") : entry.Id;
+        Id = string.IsNullOrWhiteSpace(entry.Id) ? Guid.NewGuid().ToString("N") : entry.Id;
         RawText = entry.RawText;
         TargetText = entry.TargetText;
         Tag = entry.Tag;
     }
+
+    public string Id { get; }
 
     [ObservableProperty]
     private bool _isSelected;
@@ -31,7 +31,7 @@ public sealed partial class CustomGlossaryEntryRowViewModel : ObservableObject
     {
         return new CustomGlossaryEntry
         {
-            Id = _id,
+            Id = Id,
             RawText = RawText.Trim(),
             TargetText = TargetText.Trim(),
             Tag = Tag.Trim()

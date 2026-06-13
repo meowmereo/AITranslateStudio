@@ -1,5 +1,6 @@
 using AITranslateStudio.Application.Settings;
 using AITranslateStudio.Application.Chapters;
+using AITranslateStudio.Application.Diagnostics;
 using AITranslateStudio.Application.Dictionaries;
 using AITranslateStudio.Application.Exporting;
 using AITranslateStudio.Application.Importing;
@@ -33,6 +34,7 @@ public static class DependencyInjection
     public static IServiceCollection AddInfrastructureServices(this IServiceCollection services)
     {
         services.AddSingleton<IAppSettingsService, JsonAppSettingsService>();
+        services.AddSingleton<IJobDebugLogSink, JobDebugLogSink>();
         services.AddSingleton<IAppLogService, FileSystemAppLogService>();
         services.AddSingleton<ICrashRecoveryService, FileSystemCrashRecoveryService>();
         services.AddSingleton<IChapterService, FileSystemChapterService>();

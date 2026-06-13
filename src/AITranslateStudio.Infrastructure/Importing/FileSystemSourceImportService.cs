@@ -6,6 +6,7 @@ using System.IO.Compression;
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace AITranslateStudio.Infrastructure.Importing;
 
@@ -204,7 +205,25 @@ public sealed partial class FileSystemSourceImportService : ISourceImportService
             }
             else if (string.Equals(extension, ".epub", StringComparison.OrdinalIgnoreCase))
             {
-                text = await ReadEpubAsync(sourceStream, cancellationToken).ConfigureAwait(false);
+                var epubDocuments = await ReadEpubDocumentsAsync(sourceStream, cancellationToken).ConfigureAwait(false);
+                if (epubDocuments.Count == 0)
+                {
+                    session.Skipped.Add(new SkippedImportItem(displayName, "Imported EPUB text is empty."));
+                    return;
+                }
+
+                foreach (var document in epubDocuments)
+                {
+                    await WriteImportedChapterAsync(
+                        document.Text,
+                        document.DisplayName,
+                        originalSourcePath,
+                        chaptersRoot,
+                        session,
+                        cancellationToken).ConfigureAwait(false);
+                }
+
+                return;
             }
             else
             {
@@ -218,6 +237,18 @@ public sealed partial class FileSystemSourceImportService : ISourceImportService
             return;
         }
 
+        await WriteImportedChapterAsync(text, displayName, originalSourcePath, chaptersRoot, session, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private static async Task WriteImportedChapterAsync(
+        string text,
+        string displayName,
+        string originalSourcePath,
+        string chaptersRoot,
+        ImportSession session,
+        CancellationToken cancellationToken)
+    {
         var normalizedText = NormalizeText(text);
 
         if (string.IsNullOrWhiteSpace(normalizedText))
@@ -268,29 +299,160 @@ public sealed partial class FileSystemSourceImportService : ISourceImportService
                 .Where(text => !string.IsNullOrWhiteSpace(text)));
     }
 
-    private static async Task<string> ReadEpubAsync(Stream sourceStream, CancellationToken cancellationToken)
+    private static async Task<IReadOnlyList<EpubTextDocument>> ReadEpubDocumentsAsync(Stream sourceStream, CancellationToken cancellationToken)
     {
         using var archive = new ZipArchive(sourceStream, ZipArchiveMode.Read, leaveOpen: true);
-        var builder = new StringBuilder();
+        var documents = new List<EpubTextDocument>();
+        var orderedEntries = ResolveEpubReadingOrder(archive);
 
-        foreach (var entry in archive.Entries
-                     .Where(entry => IsEpubTextEntry(entry.FullName))
-                     .OrderBy(entry => entry.FullName, StringComparer.OrdinalIgnoreCase))
+        foreach (var entry in orderedEntries)
         {
             await using var entryStream = entry.Open();
             using var reader = new StreamReader(entryStream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
             var content = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+            var text = IsHtmlEntry(entry.FullName) ? StripHtml(content) : content;
 
-            if (builder.Length > 0)
+            if (!string.IsNullOrWhiteSpace(text))
             {
-                builder.AppendLine();
-                builder.AppendLine();
+                documents.Add(new EpubTextDocument(entry.FullName, text));
             }
-
-            builder.Append(IsHtmlEntry(entry.FullName) ? StripHtml(content) : content);
         }
 
-        return builder.ToString();
+        return documents;
+    }
+
+    private static IReadOnlyList<ZipArchiveEntry> ResolveEpubReadingOrder(ZipArchive archive)
+    {
+        var packagePath = ResolveEpubPackagePath(archive);
+        if (!string.IsNullOrWhiteSpace(packagePath))
+        {
+            var packageEntry = archive.GetEntry(packagePath);
+            if (packageEntry is not null)
+            {
+                var spineEntries = ResolveEpubSpineEntries(archive, packageEntry, packagePath);
+                if (spineEntries.Count > 0)
+                {
+                    return spineEntries;
+                }
+            }
+        }
+
+        return archive.Entries
+            .Where(entry => IsEpubTextEntry(entry.FullName) && !IsLikelyEpubUtilityEntry(entry.FullName))
+            .OrderBy(entry => entry.FullName, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    private static string? ResolveEpubPackagePath(ZipArchive archive)
+    {
+        var containerEntry = archive.GetEntry("META-INF/container.xml");
+        if (containerEntry is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var stream = containerEntry.Open();
+            var document = XDocument.Load(stream);
+            XNamespace containerNamespace = "urn:oasis:names:tc:opendocument:xmlns:container";
+            return document
+                .Descendants(containerNamespace + "rootfile")
+                .Select(element => element.Attribute("full-path")?.Value)
+                .FirstOrDefault(path => !string.IsNullOrWhiteSpace(path));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.Xml.XmlException)
+        {
+            return null;
+        }
+    }
+
+    private static IReadOnlyList<ZipArchiveEntry> ResolveEpubSpineEntries(ZipArchive archive, ZipArchiveEntry packageEntry, string packagePath)
+    {
+        try
+        {
+            using var stream = packageEntry.Open();
+            var document = XDocument.Load(stream);
+            XNamespace opfNamespace = "http://www.idpf.org/2007/opf";
+            var packageDirectory = Path.GetDirectoryName(packagePath)?.Replace('\\', '/') ?? string.Empty;
+            var manifest = document
+                .Descendants(opfNamespace + "item")
+                .Select(item => new
+                {
+                    Id = item.Attribute("id")?.Value ?? string.Empty,
+                    Href = item.Attribute("href")?.Value ?? string.Empty,
+                    MediaType = item.Attribute("media-type")?.Value ?? string.Empty,
+                    Properties = item.Attribute("properties")?.Value ?? string.Empty
+                })
+                .Where(item => !string.IsNullOrWhiteSpace(item.Id) && !string.IsNullOrWhiteSpace(item.Href))
+                .ToDictionary(item => item.Id, StringComparer.Ordinal);
+
+            var entries = new List<ZipArchiveEntry>();
+            foreach (var itemRef in document.Descendants(opfNamespace + "itemref"))
+            {
+                if (string.Equals(itemRef.Attribute("linear")?.Value, "no", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var idref = itemRef.Attribute("idref")?.Value;
+                if (string.IsNullOrWhiteSpace(idref) || !manifest.TryGetValue(idref, out var item))
+                {
+                    continue;
+                }
+
+                if (item.Properties.Contains("nav", StringComparison.OrdinalIgnoreCase) || item.Properties.Contains("cover-image", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (!IsEpubTextMediaType(item.MediaType) && !IsEpubTextEntry(item.Href))
+                {
+                    continue;
+                }
+
+                var entryPath = CombineEpubPath(packageDirectory, WebUtility.UrlDecode(item.Href));
+                var entry = archive.GetEntry(entryPath);
+                if (entry is not null && IsEpubTextEntry(entry.FullName))
+                {
+                    entries.Add(entry);
+                }
+            }
+
+            return entries;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.Xml.XmlException)
+        {
+            return [];
+        }
+    }
+
+    private static string CombineEpubPath(string directory, string href)
+    {
+        var parts = (string.IsNullOrWhiteSpace(directory) ? href : $"{directory}/{href}")
+            .Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var stack = new List<string>();
+        foreach (var part in parts)
+        {
+            if (part == ".")
+            {
+                continue;
+            }
+
+            if (part == "..")
+            {
+                if (stack.Count > 0)
+                {
+                    stack.RemoveAt(stack.Count - 1);
+                }
+
+                continue;
+            }
+
+            stack.Add(part);
+        }
+
+        return string.Join('/', stack);
     }
 
     private static string NormalizeText(string text)
@@ -319,6 +481,24 @@ public sealed partial class FileSystemSourceImportService : ISourceImportService
     private static bool IsEpubTextEntry(string path)
     {
         return IsHtmlEntry(path) || string.Equals(Path.GetExtension(path), ".txt", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsEpubTextMediaType(string mediaType)
+    {
+        return string.Equals(mediaType, "application/xhtml+xml", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(mediaType, "text/html", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(mediaType, "text/plain", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsLikelyEpubUtilityEntry(string path)
+    {
+        var fileName = Path.GetFileNameWithoutExtension(path);
+        var extension = Path.GetExtension(path);
+        return string.Equals(extension, ".opf", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(extension, ".ncx", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(fileName, "nav", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(fileName, "toc", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(fileName, "cover", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsHtmlEntry(string path)
@@ -445,4 +625,6 @@ public sealed partial class FileSystemSourceImportService : ISourceImportService
 
         public List<SkippedImportItem> Skipped { get; } = [];
     }
+
+    private sealed record EpubTextDocument(string DisplayName, string Text);
 }

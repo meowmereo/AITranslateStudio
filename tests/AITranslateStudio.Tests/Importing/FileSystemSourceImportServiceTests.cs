@@ -175,6 +175,34 @@ public sealed class FileSystemSourceImportServiceTests
     }
 
     [Fact]
+    public async Task ImportAsync_Should_ImportEpubSpineItemsAsSeparateChapters()
+    {
+        var root = CreateProjectRoot();
+        var epubPath = Path.Combine(Path.GetTempPath(), $"source-{Guid.NewGuid():N}.epub");
+        CreateSpineEpub(epubPath);
+
+        try
+        {
+            var service = new FileSystemSourceImportService();
+            var workspace = CreateWorkspace(root);
+
+            var result = await service.ImportAsync(new ImportSourceRequest(workspace, [epubPath]));
+
+            result.ImportedCount.Should().Be(2);
+            (await File.ReadAllTextAsync(Path.Combine(root, "source", "chapters", "0001.txt"))).Should().Contain("第一章");
+            (await File.ReadAllTextAsync(Path.Combine(root, "source", "chapters", "0001.txt"))).Should().Contain("正文一");
+            (await File.ReadAllTextAsync(Path.Combine(root, "source", "chapters", "0002.txt"))).Should().Contain("第二章");
+            (await File.ReadAllTextAsync(Path.Combine(root, "source", "chapters", "0002.txt"))).Should().Contain("正文二");
+            (await File.ReadAllTextAsync(Path.Combine(root, "source", "chapters", "0001.txt"))).Should().NotContain("Contents");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+            File.Delete(epubPath);
+        }
+    }
+
+    [Fact]
     public async Task ImportAsync_Should_ImportSupportedZipEntriesAndSkipUnsupportedEntries()
     {
         var root = CreateProjectRoot();
@@ -233,6 +261,49 @@ public sealed class FileSystemSourceImportServiceTests
         using var stream = entry.Open();
         using var writer = new StreamWriter(stream, new UTF8Encoding(false));
         writer.Write("<html><body><h1>EPUB Title</h1><p>Body &amp; text</p></body></html>");
+    }
+
+    private static void CreateSpineEpub(string path)
+    {
+        using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
+        WriteZipEntry(archive, "META-INF/container.xml",
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+              <rootfiles>
+                <rootfile full-path="OEBPS/package.opf" media-type="application/oebps-package+xml"/>
+              </rootfiles>
+            </container>
+            """);
+        WriteZipEntry(archive, "OEBPS/package.opf",
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+              <manifest>
+                <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+                <item id="cover" href="cover.xhtml" media-type="application/xhtml+xml"/>
+                <item id="c1" href="Text/chapter01.xhtml" media-type="application/xhtml+xml"/>
+                <item id="c2" href="Text/chapter02.xhtml" media-type="application/xhtml+xml"/>
+              </manifest>
+              <spine>
+                <itemref idref="cover" linear="no"/>
+                <itemref idref="c1"/>
+                <itemref idref="c2"/>
+              </spine>
+            </package>
+            """);
+        WriteZipEntry(archive, "OEBPS/nav.xhtml", "<html><body><nav><h1>Contents</h1></nav></body></html>");
+        WriteZipEntry(archive, "OEBPS/cover.xhtml", "<html><body><img src=\"cover.jpg\" /></body></html>");
+        WriteZipEntry(archive, "OEBPS/Text/chapter01.xhtml", "<html><body><h1>第一章</h1><p>正文一</p></body></html>");
+        WriteZipEntry(archive, "OEBPS/Text/chapter02.xhtml", "<html><body><h1>第二章</h1><p>正文二</p></body></html>");
+    }
+
+    private static void WriteZipEntry(ZipArchive archive, string path, string content)
+    {
+        var entry = archive.CreateEntry(path);
+        using var stream = entry.Open();
+        using var writer = new StreamWriter(stream, new UTF8Encoding(false));
+        writer.Write(content);
     }
 
     private static string CreateProjectRoot()

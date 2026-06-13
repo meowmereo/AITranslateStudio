@@ -89,6 +89,25 @@ public partial class MainWindow : Window
         viewModel.OpenRecentProjectCommand.Execute(recentProject);
     }
 
+    private void SelectableCheckBox_OnPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel viewModel ||
+            sender is not System.Windows.Controls.CheckBox checkBox)
+        {
+            return;
+        }
+
+        var row = checkBox.DataContext;
+        if ((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift)
+        {
+            viewModel.ApplyRangeSelection(row, checkBox.IsChecked != true);
+            e.Handled = true;
+            return;
+        }
+
+        viewModel.RecordRangeSelectionAnchor(row);
+    }
+
     private void ToggleMaximize()
     {
         WindowState = WindowState == WindowState.Maximized

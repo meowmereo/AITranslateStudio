@@ -45,6 +45,36 @@ public sealed class GlossaryBuildFoundationTests
     }
 
     [Fact]
+    public async Task RepeatedPhraseAnalyzer_Should_AnalyzeOnlySelectedChapterPaths()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var selectedPath = await CreateChapterAsync(workspace, "0001.txt", "林凡来到青云宗。\n林凡看着青云宗。");
+            await CreateChapterAsync(workspace, "0002.txt", "韩立来到七玄门。\n韩立看着七玄门。");
+            var analyzer = new RepeatedPhraseAnalyzer();
+
+            var candidates = await analyzer.AnalyzeAsync(workspace, new GlossaryBuildJobConfig
+            {
+                ChapterSourceFilePaths = [selectedPath],
+                MinPhraseLength = 2,
+                MaxPhraseLength = 3,
+                MinOccurrences = 2,
+                MaxCandidates = 20
+            });
+
+            candidates.Should().Contain(candidate => candidate.SourceText == "林凡");
+            candidates.Should().NotContain(candidate => candidate.SourceText == "韩立");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task PhraseCandidateFilter_Should_ExcludeExistingGlossaryAndPreferLongerNestedPhrases()
     {
         var root = CreateProjectRoot();
@@ -316,10 +346,11 @@ public sealed class GlossaryBuildFoundationTests
         }
     }
 
-    private static async Task CreateChapterAsync(ProjectWorkspace workspace, string fileName, string text)
+    private static async Task<string> CreateChapterAsync(ProjectWorkspace workspace, string fileName, string text)
     {
         var path = Path.Combine(workspace.RootPath, "source", "chapters", fileName);
         await File.WriteAllTextAsync(path, text);
+        return path;
     }
 
     private static ProjectWorkspace CreateWorkspace(string root)
