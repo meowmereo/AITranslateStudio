@@ -141,3 +141,6 @@ sandbox/
 *.mobi
 
 exports/
+
+.dotnet-appdata/
+.gh-cli/
