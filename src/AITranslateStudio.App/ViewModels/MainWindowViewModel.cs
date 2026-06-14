@@ -200,6 +200,12 @@ public partial class MainWindowViewModel : ObservableObject
     private int _jobRequestsPerDay;
 
     [ObservableProperty]
+    private bool _jobEnableTranslatedChapterTitle;
+
+    [ObservableProperty]
+    private string _jobChapterTitlePrompt = "Translate and normalize the chapter title into Vietnamese. Return exactly one line using this format: Chương {number}: <translated title>. Do not add notes.";
+
+    [ObservableProperty]
     private string _jobSettingsStatus = "Job settings use defaults until a provider profile is selected.";
 
     [ObservableProperty]
@@ -3554,10 +3560,22 @@ public partial class MainWindowViewModel : ObservableObject
                 });
             }
 
-            var updatedJob = await _translationJobService.RunJobAsync(CurrentProject, job.Id);
+            using var refreshCts = new CancellationTokenSource();
+            var refreshTask = MonitorRunningJobReviewQueueAsync(CurrentProject, job.Id, refreshCts.Token);
+            AITranslateStudio.Core.Jobs.TranslationJob updatedJob;
+            try
+            {
+                updatedJob = await _translationJobService.RunJobAsync(CurrentProject, job.Id);
+            }
+            finally
+            {
+                refreshCts.Cancel();
+                await IgnoreCancellationAsync(refreshTask);
+            }
+
             ReplaceJobRow(updatedJob);
             LoadJobItems(updatedJob);
-            await RefreshReviewQueueForCompletedJobAsync(updatedJob);
+            await RefreshReviewQueueForTranslatedJobAsync(updatedJob);
         }
         catch (Exception ex)
         {
@@ -3595,10 +3613,22 @@ public partial class MainWindowViewModel : ObservableObject
 
         try
         {
-            var updatedJob = await _translationJobService.ResumeJobAsync(CurrentProject, job.Id);
+            using var refreshCts = new CancellationTokenSource();
+            var refreshTask = MonitorRunningJobReviewQueueAsync(CurrentProject, job.Id, refreshCts.Token);
+            AITranslateStudio.Core.Jobs.TranslationJob updatedJob;
+            try
+            {
+                updatedJob = await _translationJobService.ResumeJobAsync(CurrentProject, job.Id);
+            }
+            finally
+            {
+                refreshCts.Cancel();
+                await IgnoreCancellationAsync(refreshTask);
+            }
+
             ReplaceJobRow(updatedJob);
             LoadJobItems(updatedJob);
-            await RefreshReviewQueueForCompletedJobAsync(updatedJob);
+            await RefreshReviewQueueForTranslatedJobAsync(updatedJob);
         }
         catch (Exception ex)
         {
@@ -4154,14 +4184,91 @@ public partial class MainWindowViewModel : ObservableObject
         return string.IsNullOrWhiteSpace(job.ChapterSourceFilePath) ? [] : [job.ChapterSourceFilePath];
     }
 
-    private async Task RefreshReviewQueueForCompletedJobAsync(AITranslateStudio.Core.Jobs.TranslationJob job)
+    private async Task RefreshReviewQueueForTranslatedJobAsync(AITranslateStudio.Core.Jobs.TranslationJob job)
     {
-        if (CurrentProject is null || job.Status != AITranslateStudio.Core.Jobs.TranslationJobStatus.Completed)
+        if (CurrentProject is null || job.CompletedSegments == 0)
         {
             return;
         }
 
         await LoadReviewQueueAsync();
+    }
+
+    private async Task MonitorRunningJobReviewQueueAsync(ProjectWorkspace workspace, Guid jobId, CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
+            var job = await _translationJobService.LoadJobAsync(workspace, jobId, cancellationToken);
+            if (job is null)
+            {
+                return;
+            }
+
+            var reviewQueue = job.CompletedSegments == 0
+                ? null
+                : await _reviewService.LoadReviewQueueAsync(workspace, cancellationToken);
+            await UpdateRunningJobUiAsync(workspace, job, reviewQueue, cancellationToken);
+
+            if (job.Status is AITranslateStudio.Core.Jobs.TranslationJobStatus.Completed
+                or AITranslateStudio.Core.Jobs.TranslationJobStatus.Failed
+                or AITranslateStudio.Core.Jobs.TranslationJobStatus.Cancelled
+                or AITranslateStudio.Core.Jobs.TranslationJobStatus.Paused)
+            {
+                return;
+            }
+        }
+    }
+
+    private Task UpdateRunningJobUiAsync(
+        ProjectWorkspace workspace,
+        AITranslateStudio.Core.Jobs.TranslationJob job,
+        IReadOnlyList<ReviewChapter>? reviewQueue,
+        CancellationToken cancellationToken)
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
+        {
+            ApplyRunningJobUiUpdate(workspace, job, reviewQueue);
+            return Task.CompletedTask;
+        }
+
+        return dispatcher.InvokeAsync(() => ApplyRunningJobUiUpdate(workspace, job, reviewQueue), System.Windows.Threading.DispatcherPriority.Background, cancellationToken).Task;
+    }
+
+    private void ApplyRunningJobUiUpdate(ProjectWorkspace workspace, AITranslateStudio.Core.Jobs.TranslationJob job, IReadOnlyList<ReviewChapter>? reviewQueue)
+    {
+        if (!string.Equals(CurrentProject?.RootPath, workspace.RootPath, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        ReplaceJobRow(job);
+        if (SelectedJob?.Id == job.Id)
+        {
+            LoadJobItems(job);
+        }
+
+        if (reviewQueue is null)
+        {
+            return;
+        }
+
+        _allReviewChapters.Clear();
+        _allReviewChapters.AddRange(reviewQueue);
+        ApplyReviewQueueFilter();
+        RefreshReviewEditorChapterOptions();
+    }
+
+    private static async Task IgnoreCancellationAsync(Task task)
+    {
+        try
+        {
+            await task;
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     private SegmentSettings CreateSegmentSettings()
@@ -4217,7 +4324,8 @@ public partial class MainWindowViewModel : ObservableObject
             EnablePreTranslationGlossary = false,
             UseSelectedPreTranslationGlossaryEntriesOnly = false,
             ReplaceGlossaryRawWithTags = false,
-            RestoreGlossaryTagsAfterTranslation = false
+            RestoreGlossaryTagsAfterTranslation = false,
+            EnableTranslatedChapterTitle = false
         });
     }
 
@@ -4238,6 +4346,10 @@ public partial class MainWindowViewModel : ObservableObject
         JobUseSelectedPreTranslationGlossaryEntriesOnly = executionOptions.UseSelectedPreTranslationGlossaryEntriesOnly;
         JobReplaceGlossaryRawWithTags = executionOptions.ReplaceGlossaryRawWithTags;
         JobRestoreGlossaryTagsAfterTranslation = executionOptions.RestoreGlossaryTagsAfterTranslation;
+        JobEnableTranslatedChapterTitle = executionOptions.EnableTranslatedChapterTitle;
+        JobChapterTitlePrompt = string.IsNullOrWhiteSpace(executionOptions.ChapterTitlePrompt)
+            ? "Translate and normalize the chapter title into Vietnamese. Return exactly one line using this format: Chương {number}: <translated title>. Do not add notes."
+            : executionOptions.ChapterTitlePrompt;
         if (!string.IsNullOrWhiteSpace(executionOptions.PreTranslationGlossaryId))
         {
             SelectedJobCustomGlossary = CustomGlossaries.FirstOrDefault(glossary => string.Equals(glossary.Id, executionOptions.PreTranslationGlossaryId, StringComparison.Ordinal))
@@ -4273,7 +4385,9 @@ public partial class MainWindowViewModel : ObservableObject
             UseSelectedPreTranslationGlossaryEntriesOnly = JobUseSelectedPreTranslationGlossaryEntriesOnly,
             SelectedPreTranslationGlossaryEntryIds = selectedPreTranslationEntryIds,
             ReplaceGlossaryRawWithTags = JobReplaceGlossaryRawWithTags,
-            RestoreGlossaryTagsAfterTranslation = JobRestoreGlossaryTagsAfterTranslation
+            RestoreGlossaryTagsAfterTranslation = JobRestoreGlossaryTagsAfterTranslation,
+            EnableTranslatedChapterTitle = JobEnableTranslatedChapterTitle,
+            ChapterTitlePrompt = JobChapterTitlePrompt.Trim()
         };
     }
 
@@ -4287,7 +4401,9 @@ public partial class MainWindowViewModel : ObservableObject
             UseSelectedPreTranslationGlossaryEntriesOnly = false,
             SelectedPreTranslationGlossaryEntryIds = [],
             ReplaceGlossaryRawWithTags = false,
-            RestoreGlossaryTagsAfterTranslation = false
+            RestoreGlossaryTagsAfterTranslation = false,
+            EnableTranslatedChapterTitle = false,
+            ChapterTitlePrompt = string.Empty
         };
     }
 

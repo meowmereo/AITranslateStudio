@@ -96,6 +96,82 @@ public sealed class FileSystemReviewServiceTests
     }
 
     [Fact]
+    public async Task LoadReviewQueueAsync_Should_NormalizeTranslatedChapterTitle()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var job = await CreateCompletedJobAsync(root, "Quyển 1 Chương 5: Sư nương\n\nNội dung đã dịch.");
+            var service = new FileSystemReviewService(new FakeJobService([job]));
+
+            var queue = await service.LoadReviewQueueAsync(workspace);
+
+            queue.Should().ContainSingle();
+            queue[0].Title.Should().Be("Chương 1: Sư nương");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task LoadReviewQueueAsync_Should_UseJobTranslatedChapterTitleWhenAvailable()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var job = await CreateCompletedJobAsync(root, "Dòng đầu body không dùng làm title.\n\nNội dung đã dịch.");
+            job = job with
+            {
+                TranslatedChapterTitles = new Dictionary<string, string>
+                {
+                    [job.ChapterSourceFilePath] = "Chương 1: Sư nương"
+                }
+            };
+            var service = new FileSystemReviewService(new FakeJobService([job]));
+
+            var queue = await service.LoadReviewQueueAsync(workspace);
+
+            queue.Should().ContainSingle();
+            queue[0].Title.Should().Be("Chương 1: Sư nương");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task LoadReviewQueueAsync_Should_CreateDraftForCompletedChapterWhileJobStillRunning()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var job = await CreateRunningMultiChapterJobWithFirstChapterCompleteAsync(root);
+            var service = new FileSystemReviewService(new FakeJobService([job]));
+
+            var queue = await service.LoadReviewQueueAsync(workspace);
+            var firstDraftText = await service.LoadDraftTextAsync(workspace, 1);
+
+            queue.Should().ContainSingle();
+            queue[0].ChapterNumber.Should().Be(1);
+            firstDraftText.Should().Be("Chapter one segment.");
+            File.Exists(Path.Combine(root, "reviews", "queue", "chapter-0002.json")).Should().BeFalse();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task LoadReviewQueueAsync_Should_RefreshTranslatedDraftFromNewerCompletedJob()
     {
         var root = CreateProjectRoot();
@@ -517,6 +593,34 @@ public sealed class FileSystemReviewServiceTests
             [
                 new TranslationJobItem { ChapterSourceFilePath = firstChapterPath, SegmentIndex = 0, Status = TranslationJobItemStatus.Completed, OutputPath = firstOutput },
                 new TranslationJobItem { ChapterSourceFilePath = secondChapterPath, SegmentIndex = 0, Status = TranslationJobItemStatus.Completed, OutputPath = secondOutput }
+            ]
+        };
+    }
+
+    private static async Task<TranslationJob> CreateRunningMultiChapterJobWithFirstChapterCompleteAsync(string root)
+    {
+        var firstChapterPath = Path.Combine(root, "source", "chapters", "0001.txt");
+        var secondChapterPath = Path.Combine(root, "source", "chapters", "0002.txt");
+        await File.WriteAllTextAsync(firstChapterPath, "Source chapter one.");
+        await File.WriteAllTextAsync(secondChapterPath, "Source chapter two.");
+
+        var outputRoot = Path.Combine(root, "translations", "raw", "segments", Guid.NewGuid().ToString("N"));
+        var firstOutputRoot = Path.Combine(outputRoot, "chapter-0001");
+        Directory.CreateDirectory(firstOutputRoot);
+
+        var firstOutput = Path.Combine(firstOutputRoot, "0000.txt");
+        await File.WriteAllTextAsync(firstOutput, "Chapter one segment.");
+
+        return new TranslationJob
+        {
+            Status = TranslationJobStatus.Running,
+            ChapterSourceFilePath = firstChapterPath,
+            ChapterSourceFilePaths = [firstChapterPath, secondChapterPath],
+            ProviderProfile = new ProviderProfile { ProviderId = "openai" },
+            Items =
+            [
+                new TranslationJobItem { ChapterSourceFilePath = firstChapterPath, SegmentIndex = 0, Status = TranslationJobItemStatus.Completed, OutputPath = firstOutput },
+                new TranslationJobItem { ChapterSourceFilePath = secondChapterPath, SegmentIndex = 0, Status = TranslationJobItemStatus.Running }
             ]
         };
     }

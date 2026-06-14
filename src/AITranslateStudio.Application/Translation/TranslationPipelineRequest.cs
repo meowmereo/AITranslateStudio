@@ -21,4 +21,6 @@ public sealed record TranslationPipelineRequest
     public int? SegmentIndex { get; init; }
 
     public int ProviderAttemptLimit { get; init; } = 3;
+
+    public string? PromptOverride { get; init; }
 }

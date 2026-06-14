@@ -29,4 +29,8 @@ public sealed record JobExecutionOptions
     public bool ReplaceGlossaryRawWithTags { get; init; } = true;
 
     public bool RestoreGlossaryTagsAfterTranslation { get; init; } = true;
+
+    public bool EnableTranslatedChapterTitle { get; init; }
+
+    public string ChapterTitlePrompt { get; init; } = string.Empty;
 }

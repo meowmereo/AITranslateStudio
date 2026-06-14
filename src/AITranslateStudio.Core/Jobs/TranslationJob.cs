@@ -35,6 +35,8 @@ public sealed record TranslationJob
 
     public IReadOnlyList<TranslationJobItem> Items { get; init; } = [];
 
+    public IReadOnlyDictionary<string, string> TranslatedChapterTitles { get; init; } = new Dictionary<string, string>();
+
     public int TotalSegments => Items.Count;
 
     public int CompletedSegments => Items.Count(item => item.Status == TranslationJobItemStatus.Completed);

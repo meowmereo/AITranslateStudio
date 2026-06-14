@@ -4,6 +4,8 @@ using AITranslateStudio.Application.Prompts;
 using AITranslateStudio.Application.Providers;
 using AITranslateStudio.Application.Settings;
 using AITranslateStudio.Application.Translation;
+using AITranslateStudio.Core.Dictionaries;
+using AITranslateStudio.Core.Prompts;
 using AITranslateStudio.Core.Providers;
 
 namespace AITranslateStudio.Infrastructure.Translation;
@@ -49,17 +51,7 @@ public sealed class ProviderTranslationPipeline : ITranslationPipeline
         var provider = _providerResolver.Resolve(request.ProviderProfile);
         var usesPrompt = UsesPrompt(request.ProviderProfile, provider);
         var prompt = usesPrompt
-            ? _promptBuilder.Build(new TranslationPromptRequest
-            {
-                ProtectedSourceText = protection.ProtectedText,
-                GlossaryEntries = protection.Matches.Select(match => match.Entry).Concat(protection.Hints).ToArray(),
-                StylePrompt = string.IsNullOrWhiteSpace(promptProfile.StylePrompt) ? settings.TranslationStylePrompt : promptProfile.StylePrompt,
-                SourceLanguage = promptProfile.SourceLanguage,
-                TargetLanguage = promptProfile.TargetLanguage,
-                Genre = promptProfile.Genre,
-                TerminologyRules = promptProfile.TerminologyRules,
-                OutputRules = promptProfile.OutputRules
-            })
+            ? BuildPrompt(request, protection, settings, promptProfile)
             : new TranslationPrompt
             {
                 SourceText = protection.ProtectedText
@@ -147,6 +139,33 @@ public sealed class ProviderTranslationPipeline : ITranslationPipeline
     {
         return provider.Descriptor.Category != ProviderCategory.MachineTranslation
             && profile.Category != ProviderCategory.MachineTranslation;
+    }
+
+    private TranslationPrompt BuildPrompt(TranslationPipelineRequest request, DictionaryProtectionResult protection, AppSettings settings, PromptProfile promptProfile)
+    {
+        if (!string.IsNullOrWhiteSpace(request.PromptOverride))
+        {
+            var prompt = request.PromptOverride.Trim();
+            return new TranslationPrompt
+            {
+                CorePrompt = prompt,
+                SourceText = protection.ProtectedText,
+                InstructionPrompt = prompt,
+                FullPrompt = $"{prompt}{Environment.NewLine}{Environment.NewLine}# Source{Environment.NewLine}{protection.ProtectedText}"
+            };
+        }
+
+        return _promptBuilder.Build(new TranslationPromptRequest
+        {
+            ProtectedSourceText = protection.ProtectedText,
+            GlossaryEntries = protection.Matches.Select(match => match.Entry).Concat(protection.Hints).ToArray(),
+            StylePrompt = string.IsNullOrWhiteSpace(promptProfile.StylePrompt) ? settings.TranslationStylePrompt : promptProfile.StylePrompt,
+            SourceLanguage = promptProfile.SourceLanguage,
+            TargetLanguage = promptProfile.TargetLanguage,
+            Genre = promptProfile.Genre,
+            TerminologyRules = promptProfile.TerminologyRules,
+            OutputRules = promptProfile.OutputRules
+        });
     }
 
     private Task WriteDebugAsync(TranslationPipelineRequest request, string category, string message, string? detail, CancellationToken cancellationToken)

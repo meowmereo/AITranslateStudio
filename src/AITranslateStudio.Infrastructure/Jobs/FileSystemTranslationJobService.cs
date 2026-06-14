@@ -420,6 +420,7 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
                 {
                     UpdatedAtUtc = DateTimeOffset.UtcNow
                 };
+                job = await TranslateChapterTitleIfReadyAsync(workspace, job, ResolveItemChapterPath(job, completedItem), cancellationToken).ConfigureAwait(false);
                 await SaveJobAsync(workspace, job, cancellationToken).ConfigureAwait(false);
                 return job;
             }
@@ -484,6 +485,126 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
         {
             Items = job.Items.Select(existing => existing.Id == item.Id ? item : existing).ToList()
         };
+    }
+
+    private async Task<TranslationJob> TranslateChapterTitleIfReadyAsync(ProjectWorkspace workspace, TranslationJob job, string chapterPath, CancellationToken cancellationToken)
+    {
+        var executionOptions = NormalizeExecutionOptions(job.ExecutionOptions);
+        if (!executionOptions.EnableTranslatedChapterTitle
+            || job.ProviderProfile.Category == ProviderCategory.MachineTranslation
+            || job.TranslatedChapterTitles.ContainsKey(chapterPath)
+            || !IsChapterComplete(job, chapterPath))
+        {
+            return job;
+        }
+
+        var rawTitle = await ReadChapterRawTitleAsync(chapterPath, cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(rawTitle))
+        {
+            return job;
+        }
+
+        var chapterNumber = ParseChapterNumber(chapterPath);
+        var previousTitle = ResolvePreviousTranslatedTitle(job, chapterPath);
+        var prompt = BuildChapterTitlePrompt(executionOptions, chapterNumber, rawTitle, previousTitle);
+        var result = await _translationPipeline.TranslateSegmentAsync(new TranslationPipelineRequest
+        {
+            Workspace = workspace,
+            SourceText = rawTitle,
+            ProviderProfile = job.ProviderProfile,
+            PromptProfile = job.PromptProfile,
+            JobId = job.Id,
+            ChapterSourceFilePath = chapterPath,
+            SegmentIndex = null,
+            ProviderAttemptLimit = 1,
+            PromptOverride = prompt
+        }, cancellationToken).ConfigureAwait(false);
+        var normalizedTitle = NormalizeTranslatedChapterTitle(result.TranslatedText, chapterNumber);
+        if (string.IsNullOrWhiteSpace(normalizedTitle))
+        {
+            return job;
+        }
+
+        await WriteDebugAsync(job.Id, "title", $"Translated chapter title {chapterNumber:0000}.", $"{rawTitle}{Environment.NewLine}{normalizedTitle}", cancellationToken).ConfigureAwait(false);
+        return job with
+        {
+            TranslatedChapterTitles = job.TranslatedChapterTitles
+                .Append(new KeyValuePair<string, string>(chapterPath, normalizedTitle))
+                .GroupBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(group => group.Key, group => group.Last().Value, StringComparer.OrdinalIgnoreCase),
+            UpdatedAtUtc = DateTimeOffset.UtcNow
+        };
+    }
+
+    private static bool IsChapterComplete(TranslationJob job, string chapterPath)
+    {
+        var items = job.Items
+            .Where(item => string.Equals(ResolveItemChapterPath(job, item), chapterPath, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        return items.Length > 0
+            && items.All(item => item.Status == TranslationJobItemStatus.Completed && !string.IsNullOrWhiteSpace(item.OutputPath));
+    }
+
+    private static async Task<string> ReadChapterRawTitleAsync(string chapterPath, CancellationToken cancellationToken)
+    {
+        if (!File.Exists(chapterPath))
+        {
+            return string.Empty;
+        }
+
+        using var reader = new StreamReader(chapterPath, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
+        {
+            if (!string.IsNullOrWhiteSpace(line))
+            {
+                return line.Trim();
+            }
+        }
+
+        return string.Empty;
+    }
+
+    private static string ResolvePreviousTranslatedTitle(TranslationJob job, string chapterPath)
+    {
+        var chapterPaths = ResolveJobChapterPaths(job).ToList();
+        var index = chapterPaths.FindIndex(path => string.Equals(path, chapterPath, StringComparison.OrdinalIgnoreCase));
+        if (index <= 0)
+        {
+            return string.Empty;
+        }
+
+        var previousPath = chapterPaths[index - 1];
+        return job.TranslatedChapterTitles.TryGetValue(previousPath, out var title) ? title : string.Empty;
+    }
+
+    private static string BuildChapterTitlePrompt(JobExecutionOptions options, int chapterNumber, string rawTitle, string previousTitle)
+    {
+        var prompt = string.IsNullOrWhiteSpace(options.ChapterTitlePrompt)
+            ? "Translate and normalize the chapter title into Vietnamese. Return exactly one line using this format: Chương {number}: <translated title>. Do not add notes."
+            : options.ChapterTitlePrompt.Trim();
+        return string.Join(Environment.NewLine,
+        [
+            prompt.Replace("{number}", chapterNumber.ToString(), StringComparison.Ordinal),
+            $"Current chapter number: {chapterNumber}",
+            string.IsNullOrWhiteSpace(previousTitle) ? "Previous translated title: (none)" : $"Previous translated title: {previousTitle}",
+            $"Raw source title: {rawTitle}"
+        ]);
+    }
+
+    private static string NormalizeTranslatedChapterTitle(string value, int chapterNumber)
+    {
+        var line = value.Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n')
+            .Split('\n')
+            .Select(part => part.Trim())
+            .FirstOrDefault(part => !string.IsNullOrWhiteSpace(part)) ?? string.Empty;
+        return string.IsNullOrWhiteSpace(line) ? string.Empty : line;
+    }
+
+    private static int ParseChapterNumber(string chapterPath)
+    {
+        var match = LeadingNumberRegex().Match(Path.GetFileNameWithoutExtension(chapterPath));
+        return match.Success && int.TryParse(match.Value, out var number) ? number : 0;
     }
 
     private static async Task<string> WriteSegmentOutputAsync(ProjectWorkspace workspace, TranslationJob job, TranslationJobItem item, string translatedText, CancellationToken cancellationToken)
@@ -703,6 +824,9 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
 
     [GeneratedRegex("[\\p{L}\\p{N}_]+")]
     private static partial Regex WordRegex();
+
+    [GeneratedRegex("^\\d+")]
+    private static partial Regex LeadingNumberRegex();
 
     [GeneratedRegex(@"[^A-Za-z0-9_-]")]
     private static partial Regex PlaceholderTagRegex();

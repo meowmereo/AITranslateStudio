@@ -160,6 +160,49 @@ public sealed class ProviderTranslationPipelineTests
     }
 
     [Fact]
+    public async Task TranslateSegmentAsync_Should_RetryWhenProviderReturnsPartialUntranslatedChinese()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = new ProjectWorkspace(root, new ProjectMetadata { Title = "Pipeline Completeness Test" });
+            IDictionaryService dictionaryService = new FileSystemDictionaryService(Path.Combine(root, "global-dictionaries"));
+            var provider = new PartialChineseThenValidProvider();
+            var profile = new ProviderProfile
+            {
+                ProviderId = PartialChineseThenValidProvider.Id,
+                ModelId = "test-model",
+                KeyPool = [new ProviderKey { DisplayName = "Primary", Priority = 1, EncryptedSecretReference = "key" }]
+            };
+            var pipeline = new ProviderTranslationPipeline(
+                dictionaryService,
+                new TranslationPromptBuilder(),
+                new TranslationOutputValidator(dictionaryService),
+                new ProviderResolver(new ProviderRegistry([provider])),
+                new ProviderKeySelector(),
+                new InMemoryProviderProfileService(profile),
+                new InMemorySettingsService());
+            var source = string.Concat(Enumerable.Repeat("凌峰看着师娘走进大厅，众人屏息凝神。", 20));
+
+            var result = await pipeline.TranslateSegmentAsync(new TranslationPipelineRequest
+            {
+                Workspace = workspace,
+                SourceText = source,
+                ProviderProfile = profile
+            });
+
+            result.Attempts.Should().Be(2);
+            result.TranslatedText.Should().Contain("Lăng Phong");
+            result.Warnings.Should().Contain(warning => warning.Contains("Chinese source character", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task TranslateSegmentAsync_Should_RunOpenAiCompatibleLocalProfileWithoutKey()
     {
         var root = CreateProjectRoot();
@@ -322,6 +365,31 @@ public sealed class ProviderTranslationPipelineTests
             return Task.FromResult(new TranslationProviderResponse
             {
                 TranslatedText = _attempts == 1 ? string.Empty : request.SourceText
+            });
+        }
+    }
+
+    private sealed class PartialChineseThenValidProvider : ITranslationProvider
+    {
+        public const string Id = "partial.chinese.valid";
+
+        private int _attempts;
+
+        public ProviderDescriptor Descriptor { get; } = new(Id, "Partial Chinese Then Valid", ProviderCategory.Ai, ProviderCapability.Translation);
+
+        public Task<ProviderConnectionResult> TestConnectionAsync(TranslationProviderRequest request, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new ProviderConnectionResult(true, "ok"));
+        }
+
+        public Task<TranslationProviderResponse> TranslateAsync(TranslationProviderRequest request, CancellationToken cancellationToken = default)
+        {
+            _attempts++;
+            return Task.FromResult(new TranslationProviderResponse
+            {
+                TranslatedText = _attempts == 1
+                    ? string.Concat(Enumerable.Repeat("凌峰看着师娘。", 8))
+                    : string.Concat(Enumerable.Repeat("Lăng Phong nhìn sư nương bước vào đại sảnh, mọi người nín thở dõi theo. ", 12))
             });
         }
     }

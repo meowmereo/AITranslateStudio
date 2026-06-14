@@ -12,7 +12,7 @@ namespace AITranslateStudio.Infrastructure.Reviews;
 
 public sealed partial class FileSystemReviewService : IReviewService
 {
-    private sealed record CompletedJobChapterEntry(TranslationJob Job, string ChapterSourceFilePath, int ChapterNumber);
+    private sealed record ReviewableJobChapterEntry(TranslationJob Job, string ChapterSourceFilePath, int ChapterNumber);
 
     private static readonly JsonSerializerSettings JsonSettings = new()
     {
@@ -31,7 +31,7 @@ public sealed partial class FileSystemReviewService : IReviewService
     {
         var jobs = await _jobService.LoadJobsAsync(workspace, cancellationToken).ConfigureAwait(false);
 
-        foreach (var entry in ResolveLatestCompletedJobEntries(jobs))
+        foreach (var entry in ResolveLatestReviewableJobEntries(jobs))
         {
             var chapterNumber = ParseChapterNumber(entry.ChapterSourceFilePath);
             if (IsReviewChapterDeletedForJob(workspace, chapterNumber, entry.Job))
@@ -74,11 +74,13 @@ public sealed partial class FileSystemReviewService : IReviewService
         return chapters.OrderBy(chapter => chapter.ChapterNumber).ToArray();
     }
 
-    private static IReadOnlyList<CompletedJobChapterEntry> ResolveLatestCompletedJobEntries(IReadOnlyList<TranslationJob> jobs)
+    private static IReadOnlyList<ReviewableJobChapterEntry> ResolveLatestReviewableJobEntries(IReadOnlyList<TranslationJob> jobs)
     {
         return jobs
-            .Where(job => job.Status == TranslationJobStatus.Completed && job.Items.All(item => !string.IsNullOrWhiteSpace(item.OutputPath)))
-            .SelectMany(job => ResolveJobChapterPaths(job).Select(chapterPath => new CompletedJobChapterEntry(job, chapterPath, ParseChapterNumber(chapterPath))))
+            .Where(job => job.JobType == TranslationJobType.Translate && job.Status != TranslationJobStatus.Cancelled)
+            .SelectMany(job => ResolveJobChapterPaths(job)
+                .Where(chapterPath => IsChapterTranslationComplete(job, chapterPath))
+                .Select(chapterPath => new ReviewableJobChapterEntry(job, chapterPath, ParseChapterNumber(chapterPath))))
             .GroupBy(entry => entry.ChapterNumber)
             .Select(group => group
                 .OrderByDescending(entry => entry.Job.UpdatedAtUtc)
@@ -318,9 +320,7 @@ public sealed partial class FileSystemReviewService : IReviewService
         }
 
         var jobs = await _jobService.LoadJobsAsync(workspace, cancellationToken).ConfigureAwait(false);
-        foreach (var chapterPath in jobs
-            .Where(job => job.Status == TranslationJobStatus.Completed)
-            .SelectMany(ResolveJobChapterPaths))
+        foreach (var chapterPath in ResolveLatestReviewableJobEntries(jobs).Select(entry => entry.ChapterSourceFilePath))
         {
             chapterNumbers.Add(ParseChapterNumber(chapterPath));
         }
@@ -499,6 +499,7 @@ public sealed partial class FileSystemReviewService : IReviewService
         var draftPath = DraftPath(workspace, chapterNumber);
         Directory.CreateDirectory(Path.GetDirectoryName(draftPath)!);
         var text = await BuildDraftTextFromJobAsync(job, chapterSourceFilePath, cancellationToken).ConfigureAwait(false);
+        var title = ResolveReviewTitle(job, chapterSourceFilePath, text, Path.GetFileNameWithoutExtension(chapterSourceFilePath), chapterNumber);
 
         await File.WriteAllTextAsync(draftPath, text, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
         await WriteVersionFromTextAsync(workspace, chapterNumber, text, ReviewVersionType.RawTranslation, "Initial translated draft", cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -506,7 +507,7 @@ public sealed partial class FileSystemReviewService : IReviewService
         var chapter = new ReviewChapter
         {
             ChapterNumber = chapterNumber,
-            Title = Path.GetFileNameWithoutExtension(chapterSourceFilePath),
+            Title = title,
             SourceFilePath = chapterSourceFilePath,
             DraftPath = draftPath,
             Status = ReviewChapterStatus.Translated,
@@ -525,12 +526,14 @@ public sealed partial class FileSystemReviewService : IReviewService
         }
 
         var text = await BuildDraftTextFromJobAsync(job, chapterSourceFilePath, cancellationToken).ConfigureAwait(false);
+        var title = ResolveReviewTitle(job, chapterSourceFilePath, text, chapter.Title, chapter.ChapterNumber);
         Directory.CreateDirectory(Path.GetDirectoryName(chapter.DraftPath)!);
         await File.WriteAllTextAsync(chapter.DraftPath, text, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
         await WriteVersionFromTextAsync(workspace, chapter.ChapterNumber, text, ReviewVersionType.RawTranslation, $"Refreshed from translation job {job.Id:N}", cancellationToken: cancellationToken).ConfigureAwait(false);
 
         var updated = chapter with
         {
+            Title = title,
             SourceFilePath = chapterSourceFilePath,
             Status = ReviewChapterStatus.Translated,
             WordCount = CountWords(text),
@@ -560,6 +563,85 @@ public sealed partial class FileSystemReviewService : IReviewService
         }
 
         return string.Join(Environment.NewLine + Environment.NewLine, segmentTexts.Select(text => text.Trim()).Where(text => text.Length > 0));
+    }
+
+    private static bool IsChapterTranslationComplete(TranslationJob job, string chapterSourceFilePath)
+    {
+        var chapterItems = job.Items
+            .Where(item => string.Equals(ResolveItemChapterPath(job, item), chapterSourceFilePath, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+        return chapterItems.Length > 0
+            && chapterItems.All(item => item.Status == TranslationJobItemStatus.Completed && !string.IsNullOrWhiteSpace(item.OutputPath));
+    }
+
+    private static string NormalizeTranslatedChapterTitle(string translatedText, string fallbackTitle, int chapterNumber)
+    {
+        var firstLine = GetFirstNonEmptyLine(translatedText);
+        var candidate = string.IsNullOrWhiteSpace(firstLine) ? fallbackTitle : firstLine;
+        candidate = WhitespaceRegex().Replace(candidate.Trim(), " ");
+        candidate = StripLeadingBookOrVolume(candidate);
+        candidate = StripLeadingChapterMarker(candidate);
+        candidate = candidate.Trim(' ', ':', '：', '-', '–', '—', '.', '。');
+
+        return string.IsNullOrWhiteSpace(candidate)
+            ? $"Chương {chapterNumber}"
+            : $"Chương {chapterNumber}: {candidate}";
+    }
+
+    private static string ResolveReviewTitle(TranslationJob job, string chapterSourceFilePath, string translatedText, string fallbackTitle, int chapterNumber)
+    {
+        var title = ResolveTranslatedJobTitle(job, chapterSourceFilePath);
+        return string.IsNullOrWhiteSpace(title)
+            ? NormalizeTranslatedChapterTitle(translatedText, fallbackTitle, chapterNumber)
+            : title.Trim();
+    }
+
+    private static string ResolveTranslatedJobTitle(TranslationJob job, string chapterSourceFilePath)
+    {
+        if (job.TranslatedChapterTitles.TryGetValue(chapterSourceFilePath, out var title))
+        {
+            return title;
+        }
+
+        return job.TranslatedChapterTitles
+            .FirstOrDefault(pair => string.Equals(pair.Key, chapterSourceFilePath, StringComparison.OrdinalIgnoreCase))
+            .Value ?? string.Empty;
+    }
+
+    private static string GetFirstNonEmptyLine(string text)
+    {
+        using var reader = new StringReader(text);
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
+        {
+            if (!string.IsNullOrWhiteSpace(line))
+            {
+                return line.Trim();
+            }
+        }
+
+        return string.Empty;
+    }
+
+    private static string StripLeadingBookOrVolume(string title)
+    {
+        var current = title;
+        while (true)
+        {
+            var stripped = LeadingBookOrVolumeRegex().Replace(current, string.Empty, 1).Trim();
+            if (string.Equals(stripped, current, StringComparison.Ordinal))
+            {
+                return current;
+            }
+
+            current = stripped;
+        }
+    }
+
+    private static string StripLeadingChapterMarker(string title)
+    {
+        return LeadingChapterMarkerRegex().Replace(title, string.Empty, 1);
     }
 
     private static async Task<ReviewVersion> WriteVersionAsync(ProjectWorkspace workspace, int chapterNumber, string sourcePath, ReviewVersionType versionType, string notes = "", string author = "AI Translate Studio", CancellationToken cancellationToken = default)
@@ -782,4 +864,13 @@ public sealed partial class FileSystemReviewService : IReviewService
 
     [GeneratedRegex(@"\S+")]
     private static partial Regex WordRegex();
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex WhitespaceRegex();
+
+    [GeneratedRegex(@"^\s*(?:(?:quyển|tập|volume|vol\.?|book)\s*[\divxlcdmIVXLCDM一二三四五六七八九十百千零〇]+|第\s*[\d一二三四五六七八九十百千零〇]+\s*[卷部])\s*[:：.\-–—]?\s*", RegexOptions.IgnoreCase)]
+    private static partial Regex LeadingBookOrVolumeRegex();
+
+    [GeneratedRegex(@"^\s*(?:(?:chương|chapter|chap\.?)\s*[\divxlcdmIVXLCDM一二三四五六七八九十百千零〇]+|第\s*[\d一二三四五六七八九十百千零〇]+\s*章)\s*[:：.\-–—]?\s*", RegexOptions.IgnoreCase)]
+    private static partial Regex LeadingChapterMarkerRegex();
 }

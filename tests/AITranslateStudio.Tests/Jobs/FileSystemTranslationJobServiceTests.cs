@@ -172,6 +172,47 @@ public sealed class FileSystemTranslationJobServiceTests
     }
 
     [Fact]
+    public async Task RunJobAsync_Should_TranslateChapterTitleWhenEnabled()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var chapterPath = Path.Combine(workspace.RootPath, "source", "chapters", "0001.txt");
+            await File.WriteAllTextAsync(chapterPath, "第1章 师娘\n\nBody text with enough words.");
+            var segmentService = new FileSystemSegmentService();
+            await segmentService.CreatePlanAsync(workspace, chapterPath, new SegmentSettings { TargetTokens = 20, MaximumTokens = 40 });
+            var pipeline = new TitleAwareTranslationPipeline();
+            var service = CreateService(pipeline);
+            var job = await service.CreateTranslateJobAsync(
+                workspace,
+                chapterPath,
+                CreateProviderProfile(),
+                CreatePromptProfile(),
+                new SegmentSettings { TargetTokens = 20, MaximumTokens = 40 },
+                new JobExecutionOptions
+                {
+                    EnableTranslatedChapterTitle = true,
+                    ChapterTitlePrompt = "Return Chương {number}: title"
+                });
+
+            var completedJob = await service.RunJobAsync(workspace, job.Id);
+
+            completedJob.TranslatedChapterTitles.Should().ContainKey(chapterPath)
+                .WhoseValue.Should().Be("Chương 1: Sư nương");
+            pipeline.TitlePrompt.Should().Contain("Current chapter number: 1");
+            pipeline.TitlePrompt.Should().Contain("Raw source title: 第1章 师娘");
+            pipeline.TitlePrompt.Should().Contain("Previous translated title: (none)");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+
+    [Fact]
     public async Task RunJobAsync_Should_GenerateItemsForLegacyJobWithoutSegmentItems()
     {
         var root = CreateProjectRoot();
@@ -688,6 +729,28 @@ public sealed class FileSystemTranslationJobServiceTests
             return Task.FromResult(new TranslationPipelineResult
             {
                 TranslatedText = $"[call-{CallCount}] {request.SourceText}"
+            });
+        }
+    }
+
+    private sealed class TitleAwareTranslationPipeline : ITranslationPipeline
+    {
+        public string TitlePrompt { get; private set; } = string.Empty;
+
+        public Task<TranslationPipelineResult> TranslateSegmentAsync(TranslationPipelineRequest request, CancellationToken cancellationToken = default)
+        {
+            if (!string.IsNullOrWhiteSpace(request.PromptOverride))
+            {
+                TitlePrompt = request.PromptOverride;
+                return Task.FromResult(new TranslationPipelineResult
+                {
+                    TranslatedText = "Chương 1: Sư nương"
+                });
+            }
+
+            return Task.FromResult(new TranslationPipelineResult
+            {
+                TranslatedText = "[translated] " + request.SourceText
             });
         }
     }

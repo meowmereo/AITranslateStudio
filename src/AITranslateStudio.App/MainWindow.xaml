@@ -726,6 +726,26 @@
                                                             <TextBlock Text="Selected only" />
                                                         </CheckBox>
                                                     </Grid>
+                                                    <Grid Margin="0,12,0,0">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <CheckBox IsChecked="{Binding JobEnableTranslatedChapterTitle}"
+                                                                  Foreground="{StaticResource ShellTextBrush}"
+                                                                  VerticalAlignment="Center"
+                                                                  Margin="0,0,12,0">
+                                                            <TextBlock Text="Translate chapter title" />
+                                                        </CheckBox>
+                                                        <TextBox Grid.Column="1"
+                                                                 Style="{StaticResource DialogTextBoxStyle}"
+                                                                 Text="{Binding JobChapterTitlePrompt, UpdateSourceTrigger=PropertyChanged}"
+                                                                 ToolTip="Prompt used only for translating raw chapter titles before Review"
+                                                                 MinHeight="48"
+                                                                 TextWrapping="Wrap"
+                                                                 AcceptsReturn="True"
+                                                                 VerticalScrollBarVisibility="Auto" />
+                                                    </Grid>
                                                     <TextBlock Text="{Binding JobSettingsStatus}"
                                                                Foreground="{StaticResource ShellMutedTextBrush}"
                                                                TextWrapping="Wrap"
