@@ -85,6 +85,28 @@ public sealed class ProviderProfileServiceTests
     }
 
     [Fact]
+    public async Task SaveApiProfileAsync_WithProfileId_Should_PreserveAdvancedProviderSettings()
+    {
+        var settingsService = new InMemorySettingsService();
+        var service = new ProviderProfileService(settingsService, new FakeSecretProtector());
+        var profile = await service.SaveProfileAsync(new ProviderProfile
+        {
+            Name = "Custom OpenAI",
+            ProviderId = "openai",
+            ModelId = "model-a",
+            SettingsJson = """{"baseUrl":"https://old.example/v1","apiKeyRequired":false,"chatCompletionsPath":"/custom/chat"}"""
+        });
+
+        var updated = await service.SaveApiProfileAsync(profile.Id, "openai", "Custom OpenAI", "model-b", "https://new.example/v1", 0.4, 2048, apiKeyRequired: true);
+
+        updated.SettingsJson.Should().Contain("https://new.example/v1");
+        updated.SettingsJson.Should().Contain("\"apiKeyRequired\":true");
+        updated.SettingsJson.Should().Contain("\"chatCompletionsPath\":\"/custom/chat\"");
+        updated.Temperature.Should().Be(0.4);
+        updated.MaxOutputTokens.Should().Be(2048);
+    }
+
+    [Fact]
     public async Task AddProtectedKeyAsync_Should_StoreProtectedSecretReference()
     {
         var settingsService = new InMemorySettingsService();

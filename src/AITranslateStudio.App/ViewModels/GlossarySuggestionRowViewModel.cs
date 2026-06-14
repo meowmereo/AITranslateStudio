@@ -25,6 +25,9 @@ public sealed partial class GlossarySuggestionRowViewModel : ObservableObject
     private bool _isSelected;
 
     [ObservableProperty]
+    private string _sourceText;
+
+    [ObservableProperty]
     private string _targetText;
 
     [ObservableProperty]
@@ -39,8 +42,6 @@ public sealed partial class GlossarySuggestionRowViewModel : ObservableObject
     [ObservableProperty]
     private string _tag;
 
-    public string SourceText { get; }
-
     public string OccurrenceCount { get; }
 
     public string Confidence { get; }
@@ -51,6 +52,7 @@ public sealed partial class GlossarySuggestionRowViewModel : ObservableObject
     {
         return Suggestion with
         {
+            SourceText = SourceText.Trim(),
             TargetText = TargetText.Trim(),
             Type = Enum.TryParse<GlossaryEntryType>(Type, out var type) ? type : GlossaryEntryType.Unknown,
             Strategy = Enum.TryParse<GlossaryStrategy>(Strategy, out var strategy) ? strategy : GlossaryStrategy.ReviewOnly,
@@ -69,6 +71,7 @@ public sealed partial class GlossarySuggestionRowViewModel : ObservableObject
     public void ReplaceSuggestion(GlossarySuggestion suggestion)
     {
         Suggestion = suggestion;
+        SourceText = suggestion.SourceText;
         TargetText = suggestion.TargetText;
         Type = suggestion.Type.ToString();
         Strategy = suggestion.Strategy.ToString();

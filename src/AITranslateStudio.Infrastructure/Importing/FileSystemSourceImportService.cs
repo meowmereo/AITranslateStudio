@@ -31,6 +31,18 @@ public sealed partial class FileSystemSourceImportService : ISourceImportService
         ".7z"
     };
 
+    private static readonly HashSet<string> ProjectOwnedRootDirectories = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "assets",
+        "dictionaries",
+        "exports",
+        "logs",
+        "reviews",
+        "source",
+        "translations",
+        "work"
+    };
+
     public async Task<ImportResult> ImportAsync(ImportSourceRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -58,7 +70,7 @@ public sealed partial class FileSystemSourceImportService : ISourceImportService
 
             if (Directory.Exists(sourcePath))
             {
-                await ImportDirectoryAsync(sourcePath, chaptersRoot, originalsRoot, importCacheRoot, session, cancellationToken)
+                await ImportDirectoryAsync(sourcePath, projectRoot, chaptersRoot, originalsRoot, importCacheRoot, session, cancellationToken)
                     .ConfigureAwait(false);
                 continue;
             }
@@ -78,18 +90,59 @@ public sealed partial class FileSystemSourceImportService : ISourceImportService
 
     private static async Task ImportDirectoryAsync(
         string directoryPath,
+        string projectRoot,
         string chaptersRoot,
         string originalsRoot,
         string importCacheRoot,
         ImportSession session,
         CancellationToken cancellationToken)
     {
-        foreach (var filePath in Directory.EnumerateFiles(directoryPath, "*", SearchOption.AllDirectories).OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
+        var pendingDirectories = new Stack<string>();
+        pendingDirectories.Push(directoryPath);
+
+        while (pendingDirectories.Count > 0)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            await ImportFileAsync(filePath, chaptersRoot, originalsRoot, importCacheRoot, session, cancellationToken)
-                .ConfigureAwait(false);
+            var currentDirectory = pendingDirectories.Pop();
+            string[] filePaths;
+            string[] childDirectories;
+
+            try
+            {
+                filePaths = Directory.GetFiles(currentDirectory)
+                    .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+                childDirectories = Directory.GetDirectories(currentDirectory)
+                    .OrderByDescending(path => path, StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                session.Skipped.Add(new SkippedImportItem(currentDirectory, ex.Message));
+                continue;
+            }
+
+            foreach (var childDirectory in childDirectories)
+            {
+                if (!IsProjectOwnedPath(projectRoot, childDirectory))
+                {
+                    pendingDirectories.Push(childDirectory);
+                }
+            }
+
+            foreach (var filePath in filePaths)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (IsProjectOwnedPath(projectRoot, filePath))
+                {
+                    continue;
+                }
+
+                await ImportFileAsync(filePath, chaptersRoot, originalsRoot, importCacheRoot, session, cancellationToken)
+                    .ConfigureAwait(false);
+            }
         }
     }
 
@@ -105,9 +158,17 @@ public sealed partial class FileSystemSourceImportService : ISourceImportService
 
         if (ArchiveExtensions.Contains(extension))
         {
-            var originalPath = CopyOriginal(filePath, originalsRoot);
-            await ImportArchiveAsync(filePath, originalPath, chaptersRoot, importCacheRoot, session, cancellationToken)
-                .ConfigureAwait(false);
+            try
+            {
+                var originalPath = CopyOriginal(filePath, originalsRoot);
+                await ImportArchiveAsync(filePath, originalPath, chaptersRoot, importCacheRoot, session, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                session.Skipped.Add(new SkippedImportItem(filePath, ex.Message));
+            }
+
             return;
         }
 
@@ -117,10 +178,17 @@ public sealed partial class FileSystemSourceImportService : ISourceImportService
             return;
         }
 
-        var preservedOriginalPath = CopyOriginal(filePath, originalsRoot);
-        await using var stream = File.OpenRead(filePath);
-        await ImportContentStreamAsync(stream, filePath, preservedOriginalPath, chaptersRoot, session, cancellationToken)
-            .ConfigureAwait(false);
+        try
+        {
+            var preservedOriginalPath = CopyOriginal(filePath, originalsRoot);
+            await using var stream = File.OpenRead(filePath);
+            await ImportContentStreamAsync(stream, filePath, preservedOriginalPath, chaptersRoot, session, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            session.Skipped.Add(new SkippedImportItem(filePath, ex.Message));
+        }
     }
 
     private static async Task ImportArchiveAsync(
@@ -582,7 +650,7 @@ public sealed partial class FileSystemSourceImportService : ISourceImportService
         var destinationPath = Path.GetFullPath(Path.Combine(extractionRoot, relativePath));
         var extractionRootPath = Path.GetFullPath(extractionRoot);
 
-        if (!destinationPath.StartsWith(extractionRootPath, StringComparison.OrdinalIgnoreCase))
+        if (!IsPathInsideDirectory(extractionRootPath, destinationPath))
         {
             throw new InvalidDataException("Archive entry path is outside the extraction directory.");
         }
@@ -606,6 +674,39 @@ public sealed partial class FileSystemSourceImportService : ISourceImportService
         catch (UnauthorizedAccessException)
         {
         }
+    }
+
+    private static bool IsProjectOwnedPath(string projectRoot, string path)
+    {
+        var fullProjectRoot = Path.GetFullPath(projectRoot);
+        var fullPath = Path.GetFullPath(path);
+
+        if (!IsPathInsideDirectory(fullProjectRoot, fullPath))
+        {
+            return false;
+        }
+
+        var relativePath = Path.GetRelativePath(fullProjectRoot, fullPath);
+        if (relativePath.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relativePath))
+        {
+            return false;
+        }
+
+        var firstSegment = relativePath
+            .Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault();
+
+        return firstSegment is not null && ProjectOwnedRootDirectories.Contains(firstSegment);
+    }
+
+    private static bool IsPathInsideDirectory(string rootPath, string candidatePath)
+    {
+        var normalizedRoot = Path.GetFullPath(rootPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var normalizedCandidate = Path.GetFullPath(candidatePath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+        return string.Equals(normalizedRoot, normalizedCandidate, StringComparison.OrdinalIgnoreCase)
+            || normalizedCandidate.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            || normalizedCandidate.StartsWith(normalizedRoot + Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 
     [GeneratedRegex("<(script|style)[^>]*>.*?</\\1>", RegexOptions.IgnoreCase | RegexOptions.Singleline)]

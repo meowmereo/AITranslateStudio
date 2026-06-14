@@ -10,5 +10,7 @@ public sealed record TranslationPrompt
 
     public string SourceText { get; init; } = string.Empty;
 
+    public string InstructionPrompt { get; init; } = string.Empty;
+
     public string FullPrompt { get; init; } = string.Empty;
 }

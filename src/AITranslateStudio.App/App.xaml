@@ -447,6 +447,32 @@
                     </Setter.Value>
                 </Setter>
             </Style>
+
+            <Style TargetType="Button" BasedOn="{StaticResource DialogSecondaryButtonStyle}" />
+
+            <Style TargetType="TextBox" BasedOn="{StaticResource DialogTextBoxStyle}" />
+
+            <Style TargetType="ComboBox" BasedOn="{StaticResource DialogComboBoxStyle}" />
+
+            <Style TargetType="ListBox">
+                <Setter Property="Background" Value="{StaticResource ShellMenuSurfaceBrush}" />
+                <Setter Property="BorderBrush" Value="{StaticResource ShellBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Foreground" Value="{StaticResource ShellTextBrush}" />
+                <Setter Property="Padding" Value="4" />
+            </Style>
+
+            <Style TargetType="CheckBox">
+                <Setter Property="Foreground" Value="{StaticResource ShellTextBrush}" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Cursor" Value="Hand" />
+            </Style>
+
+            <Style TargetType="RadioButton">
+                <Setter Property="Foreground" Value="{StaticResource ShellTextBrush}" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Cursor" Value="Hand" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

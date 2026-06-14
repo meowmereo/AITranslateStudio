@@ -123,6 +123,37 @@ public sealed class FileSystemSourceImportServiceTests
     }
 
     [Fact]
+    public async Task ImportAsync_Should_SkipProjectOwnedFoldersWhenImportingProjectRoot()
+    {
+        var root = CreateProjectRoot();
+        var rawFolder = Path.Combine(root, "raw");
+        Directory.CreateDirectory(rawFolder);
+        Directory.CreateDirectory(Path.Combine(root, "work", "cache"));
+        Directory.CreateDirectory(Path.Combine(root, "exports", "txt"));
+        await File.WriteAllTextAsync(Path.Combine(root, "source", "chapters", "0001.txt"), "Generated chapter");
+        await File.WriteAllTextAsync(Path.Combine(root, "source", "original_import", "old.txt"), "Original copy");
+        await File.WriteAllTextAsync(Path.Combine(root, "work", "cache", "temporary.txt"), "Cache file");
+        await File.WriteAllTextAsync(Path.Combine(root, "exports", "txt", "translated.txt"), "Exported file");
+        await File.WriteAllTextAsync(Path.Combine(rawFolder, "chapter-raw.txt"), "Raw chapter");
+
+        try
+        {
+            var service = new FileSystemSourceImportService();
+            var workspace = CreateWorkspace(root);
+
+            var result = await service.ImportAsync(new ImportSourceRequest(workspace, [root]));
+
+            result.ImportedCount.Should().Be(1);
+            File.Exists(Path.Combine(root, "source", "chapters", "0002.txt")).Should().BeTrue();
+            (await File.ReadAllTextAsync(Path.Combine(root, "source", "chapters", "0002.txt"))).Should().Be("Raw chapter");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ImportAsync_Should_ImportDocx()
     {
         var root = CreateProjectRoot();

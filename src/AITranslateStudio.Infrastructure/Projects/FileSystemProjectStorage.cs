@@ -77,28 +77,37 @@ public sealed partial class FileSystemProjectStorage : IProjectStorage
         }
 
         Directory.CreateDirectory(projectRoot);
-        CreateProjectDirectories(projectRoot);
-        await CreateDictionaryFilesAsync(projectRoot, cancellationToken).ConfigureAwait(false);
 
-        var now = DateTimeOffset.UtcNow;
-        var metadata = new ProjectMetadata
+        try
         {
-            Id = Guid.NewGuid(),
-            Title = request.Title.Trim(),
-            Author = NormalizeOptional(request.Author, "Unknown"),
-            Translator = NormalizeOptional(request.Translator),
-            SourceLanguage = NormalizeOptional(request.SourceLanguage, "zh-CN"),
-            TargetLanguage = NormalizeOptional(request.TargetLanguage, "vi-VN"),
-            Description = NormalizeOptional(request.Description),
-            CoverImage = "assets/cover.jpg",
-            CreatedAtUtc = now,
-            LastModifiedAtUtc = now
-        };
+            CreateProjectDirectories(projectRoot);
+            await EnsureDictionaryFilesAsync(projectRoot, cancellationToken).ConfigureAwait(false);
 
-        var workspace = new ProjectWorkspace(projectRoot, metadata);
-        await SaveAsync(workspace, cancellationToken).ConfigureAwait(false);
-        await CreateProjectDatabaseAsync(projectRoot, cancellationToken).ConfigureAwait(false);
-        return workspace;
+            var now = DateTimeOffset.UtcNow;
+            var metadata = new ProjectMetadata
+            {
+                Id = Guid.NewGuid(),
+                Title = request.Title.Trim(),
+                Author = NormalizeOptional(request.Author, "Unknown"),
+                Translator = NormalizeOptional(request.Translator),
+                SourceLanguage = NormalizeOptional(request.SourceLanguage, "zh-CN"),
+                TargetLanguage = NormalizeOptional(request.TargetLanguage, "vi-VN"),
+                Description = NormalizeOptional(request.Description),
+                CoverImage = "assets/cover.jpg",
+                CreatedAtUtc = now,
+                LastModifiedAtUtc = now
+            };
+
+            var workspace = new ProjectWorkspace(projectRoot, metadata);
+            await SaveAsync(workspace, cancellationToken).ConfigureAwait(false);
+            await EnsureProjectDatabaseAsync(projectRoot, cancellationToken).ConfigureAwait(false);
+            return workspace;
+        }
+        catch
+        {
+            TryDeleteDirectory(projectRoot);
+            throw;
+        }
     }
 
     public async Task<ProjectWorkspace> OpenAsync(string projectPath, CancellationToken cancellationToken = default)
@@ -119,6 +128,10 @@ public sealed partial class FileSystemProjectStorage : IProjectStorage
         var json = await File.ReadAllTextAsync(projectFilePath, cancellationToken).ConfigureAwait(false);
         var metadata = JsonConvert.DeserializeObject<ProjectMetadata>(json, JsonSettings)
             ?? throw new InvalidOperationException("Project metadata is invalid.");
+
+        CreateProjectDirectories(projectRoot);
+        await EnsureDictionaryFilesAsync(projectRoot, cancellationToken).ConfigureAwait(false);
+        await EnsureProjectDatabaseAsync(projectRoot, cancellationToken).ConfigureAwait(false);
 
         return new ProjectWorkspace(projectRoot, metadata);
     }
@@ -157,7 +170,7 @@ public sealed partial class FileSystemProjectStorage : IProjectStorage
         }
     }
 
-    private static async Task CreateDictionaryFilesAsync(string projectRoot, CancellationToken cancellationToken)
+    private static async Task EnsureDictionaryFilesAsync(string projectRoot, CancellationToken cancellationToken)
     {
         const string header = "source\ttarget\ttype\tlockMode\tpriority\tenabled\tnote";
         var dictionaryRoot = Path.Combine(projectRoot, "dictionaries");
@@ -165,8 +178,24 @@ public sealed partial class FileSystemProjectStorage : IProjectStorage
         foreach (var fileName in DictionaryFiles)
         {
             var path = Path.Combine(dictionaryRoot, fileName);
+            if (File.Exists(path))
+            {
+                continue;
+            }
+
             await File.WriteAllTextAsync(path, header + Environment.NewLine, cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    private static async Task EnsureProjectDatabaseAsync(string projectRoot, CancellationToken cancellationToken)
+    {
+        var databasePath = Path.Combine(projectRoot, ProjectDatabaseName);
+        if (File.Exists(databasePath))
+        {
+            return;
+        }
+
+        await CreateProjectDatabaseAsync(projectRoot, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task CreateProjectDatabaseAsync(string projectRoot, CancellationToken cancellationToken)
@@ -205,6 +234,23 @@ public sealed partial class FileSystemProjectStorage : IProjectStorage
     private static string NormalizeOptional(string? value, string fallback = "")
     {
         return string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
+    }
+
+    private static void TryDeleteDirectory(string directoryPath)
+    {
+        try
+        {
+            if (Directory.Exists(directoryPath))
+            {
+                Directory.Delete(directoryPath, recursive: true);
+            }
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
     }
 
     [GeneratedRegex(@"[<>:""/\\|?*\x00-\x1F]")]

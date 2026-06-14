@@ -85,6 +85,33 @@ public sealed class FileSystemTranslationJobServiceTests
     }
 
     [Fact]
+    public async Task CreateTranslateJobAsync_Should_DisableApiRateLimitWhenNoLimitsAreConfigured()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var chapterPath = await CreateChapterAsync(workspace);
+            var service = CreateService();
+
+            var job = await service.CreateTranslateJobAsync(
+                workspace,
+                chapterPath,
+                CreateProviderProfile(),
+                CreatePromptProfile(),
+                new SegmentSettings(),
+                new JobExecutionOptions { EnableApiRateLimit = true });
+
+            job.ExecutionOptions.EnableApiRateLimit.Should().BeFalse();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task CreateTranslateJobAsync_Should_CreateSingleJobForMultipleChapters()
     {
         var root = CreateProjectRoot();
@@ -363,6 +390,41 @@ public sealed class FileSystemTranslationJobServiceTests
     }
 
     [Fact]
+    public async Task RunJobAsync_Should_RetryFailedSegmentsWhenPriorRetryCountExceededOldHiddenLimit()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var chapterPath = await CreateSegmentPlanAsync(workspace);
+            var pipeline = new FailFirstCallsPipeline(20);
+            var service = CreateService(pipeline);
+            var job = await service.CreateTranslateJobAsync(
+                workspace,
+                chapterPath,
+                CreateProviderProfile(),
+                CreatePromptProfile(),
+                new SegmentSettings(),
+                new JobExecutionOptions { RetryCount = 20 });
+            var failedJob = await service.RunJobAsync(workspace, job.Id);
+
+            failedJob.Status.Should().Be(TranslationJobStatus.Failed);
+            failedJob.Items.Should().Contain(item => item.Status == TranslationJobItemStatus.Failed && item.RetryCount == 20);
+
+            var rerunJob = await service.RunJobAsync(workspace, job.Id);
+
+            rerunJob.Status.Should().Be(TranslationJobStatus.Completed);
+            rerunJob.FailedSegments.Should().Be(0);
+            rerunJob.CompletedSegments.Should().Be(rerunJob.TotalSegments);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ResumeJobAsync_Should_RecoverStaleRunningJob()
     {
         var root = CreateProjectRoot();
@@ -581,6 +643,31 @@ public sealed class FileSystemTranslationJobServiceTests
             if (!_hasFailed)
             {
                 _hasFailed = true;
+                throw new InvalidOperationException("temporary failure");
+            }
+
+            return Task.FromResult(new TranslationPipelineResult
+            {
+                TranslatedText = "[retry-ok] " + request.SourceText
+            });
+        }
+    }
+
+    private sealed class FailFirstCallsPipeline : ITranslationPipeline
+    {
+        private readonly int _failCallCount;
+        private int _callCount;
+
+        public FailFirstCallsPipeline(int failCallCount)
+        {
+            _failCallCount = failCallCount;
+        }
+
+        public Task<TranslationPipelineResult> TranslateSegmentAsync(TranslationPipelineRequest request, CancellationToken cancellationToken = default)
+        {
+            _callCount++;
+            if (_callCount <= _failCallCount)
+            {
                 throw new InvalidOperationException("temporary failure");
             }
 

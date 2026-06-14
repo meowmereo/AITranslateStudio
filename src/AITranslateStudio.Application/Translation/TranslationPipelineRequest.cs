@@ -19,4 +19,6 @@ public sealed record TranslationPipelineRequest
     public string ChapterSourceFilePath { get; init; } = string.Empty;
 
     public int? SegmentIndex { get; init; }
+
+    public int ProviderAttemptLimit { get; init; } = 3;
 }

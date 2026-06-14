@@ -65,6 +65,40 @@ public sealed class FileSystemProjectStorageTests
     }
 
     [Fact]
+    public async Task OpenAsync_Should_RepairMissingProjectInfrastructureWithoutOverwritingDictionaries()
+    {
+        var root = CreateTempDirectory();
+        var storage = new FileSystemProjectStorage();
+
+        try
+        {
+            var created = await storage.CreateAsync(new CreateProjectRequest
+            {
+                ParentDirectory = root,
+                Title = "Repair Test"
+            });
+
+            var dictionaryPath = Path.Combine(created.RootPath, "dictionaries", "names.tsv");
+            await File.WriteAllTextAsync(dictionaryPath, "source\ttarget\n凌峰\tLang Phong\n");
+            Directory.Delete(Path.Combine(created.RootPath, "exports"), recursive: true);
+            Directory.Delete(Path.Combine(created.RootPath, "reviews"), recursive: true);
+            File.Delete(Path.Combine(created.RootPath, "project.db"));
+
+            var opened = await storage.OpenAsync(created.RootPath);
+
+            opened.Metadata.Id.Should().Be(created.Metadata.Id);
+            Directory.Exists(Path.Combine(created.RootPath, "exports", "epub")).Should().BeTrue();
+            Directory.Exists(Path.Combine(created.RootPath, "reviews", "patches")).Should().BeTrue();
+            File.Exists(Path.Combine(created.RootPath, "project.db")).Should().BeTrue();
+            (await File.ReadAllTextAsync(dictionaryPath)).Should().Contain("凌峰\tLang Phong");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task SaveAsync_Should_PersistUpdatedMetadata()
     {
         var root = CreateTempDirectory();

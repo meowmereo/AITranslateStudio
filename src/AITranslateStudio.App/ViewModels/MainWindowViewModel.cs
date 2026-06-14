@@ -25,6 +25,7 @@ using AITranslateStudio.Core.Translation;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
@@ -111,10 +112,12 @@ public partial class MainWindowViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(DeleteSelectedGlossarySuggestionsCommand))]
     [NotifyCanExecuteChangedFor(nameof(DeleteSelectedCustomGlossaryCommand))]
     [NotifyCanExecuteChangedFor(nameof(CreateCustomGlossaryCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ClearCustomGlossaryDraftCommand))]
     [NotifyCanExecuteChangedFor(nameof(SaveSelectedCustomGlossaryCommand))]
     [NotifyCanExecuteChangedFor(nameof(AddCustomGlossaryEntryCommand))]
     [NotifyCanExecuteChangedFor(nameof(DeleteSelectedCustomGlossaryEntriesCommand))]
     [NotifyCanExecuteChangedFor(nameof(ClearGlossarySuggestionsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveGlossarySuggestionRowsCommand))]
     [NotifyCanExecuteChangedFor(nameof(LoadReviewQueueCommand))]
     [NotifyCanExecuteChangedFor(nameof(OpenReviewChapterCommand))]
     [NotifyCanExecuteChangedFor(nameof(ApproveReviewChapterCommand))]
@@ -307,6 +310,7 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _selectAllCustomGlossaryEntries;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CustomGlossaryStatsText))]
     private CustomGlossaryRowViewModel? _selectedCustomGlossary;
 
     [ObservableProperty]
@@ -634,6 +638,10 @@ public partial class MainWindowViewModel : ObservableObject
 
     public IReadOnlyList<string> DictionaryLockModes { get; } = Enum.GetNames<global::AITranslateStudio.Core.Dictionaries.DictionaryLockMode>();
 
+    public IReadOnlyList<string> GlossaryEntryTypes { get; } = Enum.GetNames<GlossaryEntryType>();
+
+    public IReadOnlyList<string> GlossaryStrategies { get; } = Enum.GetNames<GlossaryStrategy>();
+
     public ObservableCollection<ProviderKeyRowViewModel> ProviderKeys { get; }
 
     public Visibility ProviderKeysVisibility => ManagedProviderProfile is null ? Visibility.Collapsed : Visibility.Visible;
@@ -663,6 +671,17 @@ public partial class MainWindowViewModel : ObservableObject
     public ObservableCollection<CustomGlossaryRowViewModel> CustomGlossaries { get; }
 
     public ObservableCollection<CustomGlossaryEntryRowViewModel> CustomGlossaryEntries { get; }
+
+    public string CustomGlossaryStatsText
+    {
+        get
+        {
+            var selectedSaved = SelectedCustomGlossary?.Glossary.Entries.Count ?? 0;
+            var draftRows = CustomGlossaryEntries.Count(entry => !string.IsNullOrWhiteSpace(entry.RawText));
+            var totalSaved = CustomGlossaries.Sum(glossary => glossary.Glossary.Entries.Count);
+            return $"Selected: {selectedSaved:N0} saved | Draft rows: {draftRows:N0} | All glossy: {totalSaved:N0}";
+        }
+    }
 
     public ObservableCollection<ReviewChapterRowViewModel> ReviewChapters { get; }
 
@@ -1001,10 +1020,12 @@ public partial class MainWindowViewModel : ObservableObject
             CustomGlossaryName = value.Name;
             SelectedJobCustomGlossary ??= value;
             LoadCustomGlossaryEntries(value.Glossary);
+            NotifyCustomGlossaryStatsChanged();
             return;
         }
 
-        CustomGlossaryEntries.Clear();
+        ClearCustomGlossaryEntryRows();
+        NotifyCustomGlossaryStatsChanged();
     }
 
     partial void OnSelectedJobCustomGlossaryChanged(CustomGlossaryRowViewModel? value)
@@ -1365,8 +1386,8 @@ public partial class MainWindowViewModel : ObservableObject
             profile.Name,
             string.IsNullOrWhiteSpace(profile.ModelId) ? ProviderModelId : profile.ModelId,
             string.IsNullOrWhiteSpace(settings.BaseUrl) ? GetDefaultProviderBaseUrl(profile.ProviderId) : settings.BaseUrl,
-            settings.Temperature,
-            settings.MaxOutputTokens,
+            profile.Temperature ?? settings.Temperature,
+            profile.MaxOutputTokens ?? settings.MaxOutputTokens,
             settings.ApiKeyRequired);
     }
 
@@ -1546,7 +1567,7 @@ public partial class MainWindowViewModel : ObservableObject
                 ModelId = profile.ModelId,
                 ProviderSettingsHash = CreateProviderSettingsHash(profile),
                 SegmentSettings = CreateSegmentSettings(),
-                ExecutionOptions = CreateJobExecutionOptions(),
+                ExecutionOptions = CreatePortableJobExecutionOptionsForSettings(),
                 UpdatedAtUtc = DateTimeOffset.UtcNow
             };
             var savedSettings = settings.JobProviderSettings
@@ -1792,7 +1813,7 @@ public partial class MainWindowViewModel : ObservableObject
                 Entries = entries
             });
             await LoadCustomGlossariesAsync(saved.Id);
-            GlossaryBuilderStatus = $"Added dictionary entry '{entry.RawText}' to custom glossary '{saved.Name}'.";
+            GlossaryBuilderStatus = $"{(existingIndex >= 0 ? "Updated" : "Added")} dictionary entry '{entry.RawText}' in custom glossary '{saved.Name}'. Total: {saved.Entries.Count:N0}.";
         }
         catch (Exception ex)
         {
@@ -2108,7 +2129,8 @@ public partial class MainWindowViewModel : ObservableObject
             await SaveGlossarySuggestionsAsync();
             await LoadCustomGlossariesAsync(saved.Id);
             LoadCustomGlossaryEntries(saved);
-            GlossaryBuilderStatus = $"Added {added} and updated {updated} item(s) in custom glossary '{saved.Name}'.";
+            NotifyCustomGlossaryStatsChanged();
+            GlossaryBuilderStatus = $"Added {added} and updated {updated} item(s) in custom glossary '{saved.Name}'. Total: {saved.Entries.Count:N0}.";
         }
         catch (Exception ex)
         {
@@ -2133,7 +2155,7 @@ public partial class MainWindowViewModel : ObservableObject
                 Name = name
             });
             await LoadCustomGlossariesAsync(saved.Id);
-            GlossaryBuilderStatus = $"Created custom glossary '{saved.Name}'.";
+            GlossaryBuilderStatus = $"Created custom glossary '{saved.Name}'. Total: {saved.Entries.Count:N0}.";
         }
         catch (Exception ex)
         {
@@ -2164,7 +2186,7 @@ public partial class MainWindowViewModel : ObservableObject
                 Entries = entries
             });
             await LoadCustomGlossariesAsync(saved.Id);
-            GlossaryBuilderStatus = $"Saved custom glossary '{saved.Name}' with {saved.Entries.Count} item(s).";
+            GlossaryBuilderStatus = $"Saved custom glossary '{saved.Name}' with {saved.Entries.Count:N0} item(s).";
         }
         catch (Exception ex)
         {
@@ -2176,11 +2198,12 @@ public partial class MainWindowViewModel : ObservableObject
     private void AddCustomGlossaryEntry()
     {
         var index = CustomGlossaryEntries.Count + 1;
-        CustomGlossaryEntries.Add(new CustomGlossaryEntryRowViewModel(new CustomGlossaryEntry
+        AddCustomGlossaryEntryRow(new CustomGlossaryEntry
         {
             Tag = $"term{index}"
-        }));
-        GlossaryBuilderStatus = "Added an empty custom glossary row. Fill Raw, Target, Tag, then Save.";
+        });
+        NotifyCustomGlossaryStatsChanged();
+        GlossaryBuilderStatus = $"Added an empty custom glossary row. Draft rows: {CustomGlossaryEntries.Count:N0}.";
     }
 
     [RelayCommand(CanExecute = nameof(HasCurrentProject))]
@@ -2205,6 +2228,7 @@ public partial class MainWindowViewModel : ObservableObject
 
         foreach (var row in selected)
         {
+            row.PropertyChanged -= OnCustomGlossaryEntryRowPropertyChanged;
             CustomGlossaryEntries.Remove(row);
         }
 
@@ -2259,8 +2283,9 @@ public partial class MainWindowViewModel : ObservableObject
             SelectedJobCustomGlossary = null;
         }
 
-        CustomGlossaryEntries.Clear();
+        ClearCustomGlossaryEntryRows();
         await LoadCustomGlossariesAsync();
+        NotifyCustomGlossaryStatsChanged();
         GlossaryBuilderStatus = $"Deleted custom glossary '{selected.Name}'.";
     }
 
@@ -2280,6 +2305,29 @@ public partial class MainWindowViewModel : ObservableObject
         GlossarySuggestions.Clear();
         await _glossarySuggestionStore.ClearAsync(CurrentProject);
         GlossaryBuilderStatus = "AI Glossary Builder suggestions cleared.";
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task SaveGlossarySuggestionRowsAsync()
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        await SaveGlossarySuggestionsAsync();
+        GlossaryBuilderStatus = $"Saved {GlossarySuggestions.Count:N0} glossary suggestion row(s).";
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private void ClearCustomGlossaryDraft()
+    {
+        SelectedCustomGlossary = null;
+        CustomGlossaryName = string.Empty;
+        ClearCustomGlossaryEntryRows();
+        SelectAllCustomGlossaryEntries = false;
+        NotifyCustomGlossaryStatsChanged();
+        GlossaryBuilderStatus = "Custom glossary draft cleared.";
     }
 
     [RelayCommand(CanExecute = nameof(HasCurrentProject))]
@@ -3338,7 +3386,7 @@ public partial class MainWindowViewModel : ObservableObject
         DictionaryEntries.Clear();
         GlossarySuggestions.Clear();
         CustomGlossaries.Clear();
-        CustomGlossaryEntries.Clear();
+        ClearCustomGlossaryEntryRows();
         ReviewChapters.Clear();
         ReviewEditorChapters.Clear();
         ReviewVersions.Clear();
@@ -4060,14 +4108,24 @@ public partial class MainWindowViewModel : ObservableObject
         AITranslateStudio.Core.Providers.ProviderProfile providerProfile,
         PromptProfile promptProfile)
     {
-        return job.ProviderProfile.Id == providerProfile.Id
-            && job.PromptProfile.Id == promptProfile.Id
+        var providerMatches = job.ProviderProfile.Id == providerProfile.Id
             && string.Equals(job.ProviderProfile.ProviderId, providerProfile.ProviderId, StringComparison.OrdinalIgnoreCase)
             && string.Equals(job.ProviderProfile.ModelId, providerProfile.ModelId, StringComparison.OrdinalIgnoreCase)
             && string.Equals(job.ProviderProfile.SettingsJson, providerProfile.SettingsJson, StringComparison.Ordinal)
             && string.Equals(job.ProviderProfile.ExtraProviderSettingsJson, providerProfile.ExtraProviderSettingsJson, StringComparison.Ordinal)
             && Nullable.Equals(job.ProviderProfile.Temperature, providerProfile.Temperature)
-            && Nullable.Equals(job.ProviderProfile.MaxOutputTokens, providerProfile.MaxOutputTokens)
+            && Nullable.Equals(job.ProviderProfile.MaxOutputTokens, providerProfile.MaxOutputTokens);
+        if (!providerMatches)
+        {
+            return false;
+        }
+
+        if (!ProviderUsesPrompt(providerProfile) || !ProviderUsesPrompt(job.ProviderProfile))
+        {
+            return true;
+        }
+
+        return job.PromptProfile.Id == promptProfile.Id
             && string.Equals(job.PromptProfile.SourceLanguage, promptProfile.SourceLanguage, StringComparison.OrdinalIgnoreCase)
             && string.Equals(job.PromptProfile.TargetLanguage, promptProfile.TargetLanguage, StringComparison.OrdinalIgnoreCase)
             && string.Equals(job.PromptProfile.Genre, promptProfile.Genre, StringComparison.Ordinal)
@@ -4079,6 +4137,11 @@ public partial class MainWindowViewModel : ObservableObject
             && string.Equals(job.PromptProfile.OutputRules, promptProfile.OutputRules, StringComparison.Ordinal)
             && job.PromptProfile.UseProjectDictionary == promptProfile.UseProjectDictionary
             && job.PromptProfile.UseContextHints == promptProfile.UseContextHints;
+    }
+
+    private static bool ProviderUsesPrompt(AITranslateStudio.Core.Providers.ProviderProfile providerProfile)
+    {
+        return providerProfile.Category != AITranslateStudio.Core.Providers.ProviderCategory.MachineTranslation;
     }
 
     private static IReadOnlyList<string> GetJobChapterPaths(AITranslateStudio.Core.Jobs.TranslationJob job)
@@ -4103,12 +4166,15 @@ public partial class MainWindowViewModel : ObservableObject
 
     private SegmentSettings CreateSegmentSettings()
     {
+        var targetTokens = Math.Max(1, SegmentTargetTokens);
+        var maximumTokens = Math.Max(targetTokens, SegmentMaximumTokens);
+
         return new SegmentSettings
         {
-            TargetTokens = SegmentTargetTokens,
-            MaximumTokens = SegmentMaximumTokens,
+            TargetTokens = targetTokens,
+            MaximumTokens = maximumTokens,
             IncludeOverlapContext = SegmentIncludeOverlapContext,
-            OverlapTokenLimit = SegmentOverlapTokenLimit
+            OverlapTokenLimit = SegmentIncludeOverlapContext ? Math.Max(0, SegmentOverlapTokenLimit) : 0
         };
     }
 
@@ -4185,6 +4251,7 @@ public partial class MainWindowViewModel : ObservableObject
 
     private AITranslateStudio.Core.Jobs.JobExecutionOptions CreateJobExecutionOptions()
     {
+        var baseOptions = CreateBaseJobExecutionOptions();
         var selectedPreTranslationEntryIds = JobUseSelectedPreTranslationGlossaryEntriesOnly
             ? CustomGlossaryEntries
                 .Where(entry => entry.IsSelected)
@@ -4198,15 +4265,8 @@ public partial class MainWindowViewModel : ObservableObject
             throw new InvalidOperationException("Select at least one custom glossy entry or turn off Selected only.");
         }
 
-        return new AITranslateStudio.Core.Jobs.JobExecutionOptions
+        return baseOptions with
         {
-            TimeoutSeconds = Math.Clamp(JobTimeoutSeconds, 1, 3600),
-            RetryCount = Math.Clamp(JobRetryCount, 1, 20),
-            SpeedMode = string.IsNullOrWhiteSpace(SelectedJobSpeedMode) ? "Safe sequential" : SelectedJobSpeedMode,
-            EnableApiRateLimit = JobEnableApiRateLimit,
-            RequestsPerMinute = Math.Max(0, JobRequestsPerMinute),
-            TokensPerMinute = Math.Max(0, JobTokensPerMinute),
-            RequestsPerDay = Math.Max(0, JobRequestsPerDay),
             EnablePreTranslationGlossary = JobEnablePreTranslationGlossary && SelectedJobCustomGlossary is not null,
             PreTranslationGlossaryId = SelectedJobCustomGlossary?.Id,
             PreTranslationGlossaryName = SelectedJobCustomGlossary?.Name,
@@ -4214,6 +4274,39 @@ public partial class MainWindowViewModel : ObservableObject
             SelectedPreTranslationGlossaryEntryIds = selectedPreTranslationEntryIds,
             ReplaceGlossaryRawWithTags = JobReplaceGlossaryRawWithTags,
             RestoreGlossaryTagsAfterTranslation = JobRestoreGlossaryTagsAfterTranslation
+        };
+    }
+
+    private AITranslateStudio.Core.Jobs.JobExecutionOptions CreatePortableJobExecutionOptionsForSettings()
+    {
+        return CreateBaseJobExecutionOptions() with
+        {
+            EnablePreTranslationGlossary = false,
+            PreTranslationGlossaryId = null,
+            PreTranslationGlossaryName = null,
+            UseSelectedPreTranslationGlossaryEntriesOnly = false,
+            SelectedPreTranslationGlossaryEntryIds = [],
+            ReplaceGlossaryRawWithTags = false,
+            RestoreGlossaryTagsAfterTranslation = false
+        };
+    }
+
+    private AITranslateStudio.Core.Jobs.JobExecutionOptions CreateBaseJobExecutionOptions()
+    {
+        var requestsPerMinute = Math.Max(0, JobRequestsPerMinute);
+        var tokensPerMinute = Math.Max(0, JobTokensPerMinute);
+        var requestsPerDay = Math.Max(0, JobRequestsPerDay);
+        var hasRateLimit = requestsPerMinute > 0 || tokensPerMinute > 0 || requestsPerDay > 0;
+
+        return new AITranslateStudio.Core.Jobs.JobExecutionOptions
+        {
+            TimeoutSeconds = Math.Clamp(JobTimeoutSeconds, 1, 3600),
+            RetryCount = Math.Clamp(JobRetryCount, 1, 20),
+            SpeedMode = string.IsNullOrWhiteSpace(SelectedJobSpeedMode) ? "Safe sequential" : SelectedJobSpeedMode,
+            EnableApiRateLimit = JobEnableApiRateLimit && hasRateLimit,
+            RequestsPerMinute = requestsPerMinute,
+            TokensPerMinute = tokensPerMinute,
+            RequestsPerDay = requestsPerDay
         };
     }
 
@@ -5107,20 +5200,54 @@ public partial class MainWindowViewModel : ObservableObject
         }
 
         LoadCustomGlossaryEntries(SelectedCustomGlossary?.Glossary);
+        NotifyCustomGlossaryStatsChanged();
     }
 
     private void LoadCustomGlossaryEntries(CustomGlossary? glossary)
     {
-        CustomGlossaryEntries.Clear();
+        ClearCustomGlossaryEntryRows();
         if (glossary is null)
         {
+            NotifyCustomGlossaryStatsChanged();
             return;
         }
 
         foreach (var entry in glossary.Entries.OrderBy(entry => entry.RawText, StringComparer.Ordinal))
         {
-            CustomGlossaryEntries.Add(new CustomGlossaryEntryRowViewModel(entry));
+            AddCustomGlossaryEntryRow(entry);
         }
+
+        NotifyCustomGlossaryStatsChanged();
+    }
+
+    private void AddCustomGlossaryEntryRow(CustomGlossaryEntry entry)
+    {
+        var row = new CustomGlossaryEntryRowViewModel(entry);
+        row.PropertyChanged += OnCustomGlossaryEntryRowPropertyChanged;
+        CustomGlossaryEntries.Add(row);
+    }
+
+    private void ClearCustomGlossaryEntryRows()
+    {
+        foreach (var row in CustomGlossaryEntries)
+        {
+            row.PropertyChanged -= OnCustomGlossaryEntryRowPropertyChanged;
+        }
+
+        CustomGlossaryEntries.Clear();
+    }
+
+    private void OnCustomGlossaryEntryRowPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (string.Equals(e.PropertyName, nameof(CustomGlossaryEntryRowViewModel.RawText), StringComparison.Ordinal))
+        {
+            NotifyCustomGlossaryStatsChanged();
+        }
+    }
+
+    private void NotifyCustomGlossaryStatsChanged()
+    {
+        OnPropertyChanged(nameof(CustomGlossaryStatsText));
     }
 
     private static IReadOnlyList<CustomGlossaryEntry> MergeCustomGlossaryEntries(IEnumerable<CustomGlossaryEntry> entries)

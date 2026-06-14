@@ -17,8 +17,6 @@ namespace AITranslateStudio.Infrastructure.Jobs;
 
 public sealed partial class FileSystemTranslationJobService : ITranslationJobService
 {
-    private const int MaxRetries = 3;
-
     private static readonly SegmentSettings DefaultTranslationSegmentSettings = new();
     private static readonly JobExecutionOptions DefaultExecutionOptions = new();
 
@@ -398,7 +396,8 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
                     PromptProfile = job.PromptProfile,
                     JobId = job.Id,
                     ChapterSourceFilePath = ResolveItemChapterPath(job, item),
-                    SegmentIndex = item.SegmentIndex
+                    SegmentIndex = item.SegmentIndex,
+                    ProviderAttemptLimit = 1
                 }, timeoutCts.Token).ConfigureAwait(false);
 
                 var translatedText = RestorePreTranslationGlossary(result.TranslatedText, preTranslated, executionOptions);
@@ -413,6 +412,7 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
                 {
                     Status = TranslationJobItemStatus.Completed,
                     OutputPath = outputPath,
+                    RetryCount = runningItem.RetryCount + Math.Max(0, attempt - 1),
                     ErrorMessage = null
                 };
 
@@ -473,7 +473,7 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
 
     private static IEnumerable<TranslationJobItem> ResetRetryableFailedItems(TranslationJob job)
     {
-        return job.Items.Select(item => item.Status == TranslationJobItemStatus.Failed && item.RetryCount < MaxRetries
+        return job.Items.Select(item => item.Status == TranslationJobItemStatus.Failed
             ? item with { Status = TranslationJobItemStatus.Pending, ErrorMessage = null }
             : item);
     }
@@ -518,13 +518,19 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
 
     private static JobExecutionOptions NormalizeExecutionOptions(JobExecutionOptions options)
     {
+        var requestsPerMinute = Math.Max(0, options.RequestsPerMinute);
+        var tokensPerMinute = Math.Max(0, options.TokensPerMinute);
+        var requestsPerDay = Math.Max(0, options.RequestsPerDay);
+        var hasRateLimit = requestsPerMinute > 0 || tokensPerMinute > 0 || requestsPerDay > 0;
+
         return options with
         {
             TimeoutSeconds = Math.Clamp(options.TimeoutSeconds, 1, 3600),
             RetryCount = Math.Clamp(options.RetryCount, 1, 20),
-            RequestsPerMinute = Math.Max(0, options.RequestsPerMinute),
-            TokensPerMinute = Math.Max(0, options.TokensPerMinute),
-            RequestsPerDay = Math.Max(0, options.RequestsPerDay),
+            EnableApiRateLimit = options.EnableApiRateLimit && hasRateLimit,
+            RequestsPerMinute = requestsPerMinute,
+            TokensPerMinute = tokensPerMinute,
+            RequestsPerDay = requestsPerDay,
             SpeedMode = string.IsNullOrWhiteSpace(options.SpeedMode) ? DefaultExecutionOptions.SpeedMode : options.SpeedMode.Trim(),
             PreTranslationGlossaryId = string.IsNullOrWhiteSpace(options.PreTranslationGlossaryId) ? null : options.PreTranslationGlossaryId.Trim(),
             PreTranslationGlossaryName = string.IsNullOrWhiteSpace(options.PreTranslationGlossaryName) ? null : options.PreTranslationGlossaryName.Trim(),

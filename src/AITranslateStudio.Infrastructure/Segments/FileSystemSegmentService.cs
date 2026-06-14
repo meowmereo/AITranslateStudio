@@ -288,12 +288,22 @@ public sealed partial class FileSystemSegmentService : ISegmentService
         var chaptersRoot = Path.GetFullPath(Path.Combine(workspace.RootPath, "source", "chapters"));
         var fullPath = Path.GetFullPath(chapterSourceFilePath);
 
-        if (!fullPath.StartsWith(chaptersRoot, StringComparison.OrdinalIgnoreCase) || !File.Exists(fullPath))
+        if (!IsPathInsideDirectory(chaptersRoot, fullPath) || !File.Exists(fullPath))
         {
             throw new FileNotFoundException("Chapter source file was not found inside the project chapter folder.", chapterSourceFilePath);
         }
 
         return fullPath;
+    }
+
+    private static bool IsPathInsideDirectory(string rootPath, string candidatePath)
+    {
+        var normalizedRoot = Path.GetFullPath(rootPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var normalizedCandidate = Path.GetFullPath(candidatePath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+        return string.Equals(normalizedRoot, normalizedCandidate, StringComparison.OrdinalIgnoreCase)
+            || normalizedCandidate.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            || normalizedCandidate.StartsWith(normalizedRoot + Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string GetPlanPath(ProjectWorkspace workspace, string chapterSourceFilePath)

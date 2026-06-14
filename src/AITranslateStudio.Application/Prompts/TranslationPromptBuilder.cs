@@ -20,7 +20,7 @@ public sealed class TranslationPromptBuilder : ITranslationPromptBuilder
             ? "Use natural Vietnamese prose."
             : request.StylePrompt.Trim();
         var glossary = BuildGlossary(request.GlossaryEntries);
-        var fullPrompt = new StringBuilder()
+        var instructionPrompt = new StringBuilder()
             .AppendLine("# Core")
             .AppendLine(LockedCorePrompt)
             .AppendLine()
@@ -40,6 +40,8 @@ public sealed class TranslationPromptBuilder : ITranslationPromptBuilder
             .AppendLine()
             .AppendLine("# Glossary")
             .AppendLine(string.IsNullOrWhiteSpace(glossary) ? "(none)" : glossary)
+            .ToString();
+        var fullPrompt = new StringBuilder(instructionPrompt)
             .AppendLine()
             .AppendLine("# Source")
             .Append(request.ProtectedSourceText)
@@ -51,6 +53,7 @@ public sealed class TranslationPromptBuilder : ITranslationPromptBuilder
             StylePrompt = stylePrompt,
             DynamicGlossary = glossary,
             SourceText = request.ProtectedSourceText,
+            InstructionPrompt = instructionPrompt,
             FullPrompt = fullPrompt
         };
     }

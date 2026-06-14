@@ -1639,6 +1639,7 @@
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Text="AI Glossary Builder"
                                                            Foreground="{StaticResource ShellTextBrush}"
@@ -1693,6 +1694,12 @@
                                                     Delete
                                                 </Button>
                                                 <Button Grid.Column="9"
+                                                        Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                        Command="{Binding SaveGlossarySuggestionRowsCommand}"
+                                                        Margin="0,0,8,0">
+                                                    Save
+                                                </Button>
+                                                <Button Grid.Column="10"
                                                         Style="{StaticResource DialogSecondaryButtonStyle}"
                                                         Command="{Binding ClearGlossarySuggestionsCommand}">
                                                     Clear
@@ -1754,15 +1761,25 @@
                                                            TextTrimming="CharacterEllipsis"
                                                            VerticalAlignment="Center" />
                                             </Grid>
-                                            <TextBlock Text="Custom Glossy Manager"
-                                                       Foreground="{StaticResource ShellTextBrush}"
-                                                       FontWeight="SemiBold"
-                                                       Margin="0,0,0,8" />
+                                            <Grid Margin="0,0,0,8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Custom Glossy Manager"
+                                                           Foreground="{StaticResource ShellTextBrush}"
+                                                           FontWeight="SemiBold" />
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding CustomGlossaryStatsText}"
+                                                           Foreground="{StaticResource ShellMutedTextBrush}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </Grid>
                                             <Grid Margin="0,0,0,10">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="120" />
                                                     <ColumnDefinition Width="220" />
                                                     <ColumnDefinition Width="160" />
+                                                    <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="Auto" />
@@ -1807,6 +1824,12 @@
                                                     Delete Row
                                                 </Button>
                                                 <Button Grid.Column="7"
+                                                        Style="{StaticResource DialogSecondaryButtonStyle}"
+                                                        Command="{Binding ClearCustomGlossaryDraftCommand}"
+                                                        Margin="0,0,8,0">
+                                                    Clear Draft
+                                                </Button>
+                                                <Button Grid.Column="8"
                                                         Style="{StaticResource DialogSecondaryButtonStyle}"
                                                         Command="{Binding DeleteSelectedCustomGlossaryCommand}"
                                                         Margin="0,0,10,0">
@@ -1875,7 +1898,7 @@
                                             <Grid Margin="0,0,0,8">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="44" />
-                                                    <ColumnDefinition Width="120" />
+                                                    <ColumnDefinition Width="150" />
                                                     <ColumnDefinition Width="90" />
                                                     <ColumnDefinition Width="120" />
                                                     <ColumnDefinition Width="130" />
@@ -1905,11 +1928,11 @@
                                                             <Grid Margin="0,0,0,8">
                                                                 <Grid.ColumnDefinitions>
                                                                     <ColumnDefinition Width="44" />
-                                                                    <ColumnDefinition Width="120" />
-                                                                    <ColumnDefinition Width="90" />
-                                                                    <ColumnDefinition Width="120" />
-                                                                    <ColumnDefinition Width="130" />
-                                                                    <ColumnDefinition Width="110" />
+                                                    <ColumnDefinition Width="150" />
+                                                    <ColumnDefinition Width="90" />
+                                                    <ColumnDefinition Width="120" />
+                                                    <ColumnDefinition Width="130" />
+                                                    <ColumnDefinition Width="110" />
                                                                     <ColumnDefinition Width="120" />
                                                                     <ColumnDefinition Width="90" />
                                                                     <ColumnDefinition Width="90" />
@@ -1918,12 +1941,23 @@
                                                                 <CheckBox IsChecked="{Binding IsSelected}"
                                                                           PreviewMouseLeftButtonDown="SelectableCheckBox_OnPreviewMouseLeftButtonDown"
                                                                           VerticalAlignment="Center" />
-                                                                <TextBlock Grid.Column="1" Text="{Binding SourceText}" Foreground="{StaticResource ShellTextBrush}" TextTrimming="CharacterEllipsis" />
+                                                                <TextBox Grid.Column="1"
+                                                                         Style="{StaticResource DialogTextBoxStyle}"
+                                                                         Text="{Binding SourceText, UpdateSourceTrigger=PropertyChanged}"
+                                                                         Margin="0,0,8,0" />
                                                                 <TextBlock Grid.Column="2" Text="{Binding OccurrenceCount}" Foreground="{StaticResource ShellMutedTextBrush}" />
-                                                                <TextBox Grid.Column="3" Style="{StaticResource DialogTextBoxStyle}" Text="{Binding Type, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" />
+                                                                <ComboBox Grid.Column="3"
+                                                                          Style="{StaticResource DialogComboBoxStyle}"
+                                                                          ItemsSource="{Binding DataContext.GlossaryEntryTypes, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                          SelectedItem="{Binding Type, UpdateSourceTrigger=PropertyChanged}"
+                                                                          Margin="0,0,8,0" />
                                                                 <TextBox Grid.Column="4" Style="{StaticResource DialogTextBoxStyle}" Text="{Binding TargetText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" />
                                                                 <TextBox Grid.Column="5" Style="{StaticResource DialogTextBoxStyle}" Text="{Binding Tag, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" />
-                                                                <TextBox Grid.Column="6" Style="{StaticResource DialogTextBoxStyle}" Text="{Binding Strategy, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" />
+                                                                <ComboBox Grid.Column="6"
+                                                                          Style="{StaticResource DialogComboBoxStyle}"
+                                                                          ItemsSource="{Binding DataContext.GlossaryStrategies, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                          SelectedItem="{Binding Strategy, UpdateSourceTrigger=PropertyChanged}"
+                                                                          Margin="0,0,8,0" />
                                                                 <TextBlock Grid.Column="7" Text="{Binding Status}" Foreground="{StaticResource ShellMutedTextBrush}" />
                                                                 <TextBlock Grid.Column="8" Text="{Binding Confidence}" Foreground="{StaticResource ShellMutedTextBrush}" />
                                                                 <TextBox Grid.Column="9" Style="{StaticResource DialogTextBoxStyle}" Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" />

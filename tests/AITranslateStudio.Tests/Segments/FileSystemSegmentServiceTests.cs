@@ -129,6 +129,29 @@ public sealed class FileSystemSegmentServiceTests
     }
 
     [Fact]
+    public async Task CreatePlanAsync_Should_RejectFilesOutsideChapterRootWithMatchingPrefix()
+    {
+        var root = CreateProjectRoot();
+        var outsideRoot = Path.Combine(root, "source", "chapters-old");
+        Directory.CreateDirectory(outsideRoot);
+        var outsidePath = Path.Combine(outsideRoot, "0001.txt");
+        await File.WriteAllTextAsync(outsidePath, "Outside chapter root");
+
+        try
+        {
+            var service = new FileSystemSegmentService();
+
+            var act = () => service.CreatePlanAsync(CreateWorkspace(root), outsidePath, new SegmentSettings());
+
+            await act.Should().ThrowAsync<FileNotFoundException>();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task MergeTranslatedSegmentsAsync_Should_MergeSegmentsInOrder()
     {
         var service = new FileSystemSegmentService();

@@ -394,12 +394,22 @@ public sealed partial class FileSystemChapterService : IChapterService
         var fullPath = Path.GetFullPath(sourceFilePath);
         var rootPath = Path.GetFullPath(chaptersRoot);
 
-        if (!fullPath.StartsWith(rootPath, StringComparison.OrdinalIgnoreCase) || !File.Exists(fullPath))
+        if (!IsPathInsideDirectory(rootPath, fullPath) || !File.Exists(fullPath))
         {
             throw new FileNotFoundException("Chapter source file was not found inside the project chapter folder.", sourceFilePath);
         }
 
         return fullPath;
+    }
+
+    private static bool IsPathInsideDirectory(string rootPath, string candidatePath)
+    {
+        var normalizedRoot = Path.GetFullPath(rootPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var normalizedCandidate = Path.GetFullPath(candidatePath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+        return string.Equals(normalizedRoot, normalizedCandidate, StringComparison.OrdinalIgnoreCase)
+            || normalizedCandidate.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            || normalizedCandidate.StartsWith(normalizedRoot + Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string GetAvailableChapterPath(string chaptersRoot, int chapterNumber, string? currentPath = null)

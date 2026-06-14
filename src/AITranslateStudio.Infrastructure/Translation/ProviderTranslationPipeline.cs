@@ -4,6 +4,7 @@ using AITranslateStudio.Application.Prompts;
 using AITranslateStudio.Application.Providers;
 using AITranslateStudio.Application.Settings;
 using AITranslateStudio.Application.Translation;
+using AITranslateStudio.Core.Providers;
 
 namespace AITranslateStudio.Infrastructure.Translation;
 
@@ -45,25 +46,32 @@ public sealed class ProviderTranslationPipeline : ITranslationPipeline
         var protection = await _dictionaryService.ProtectAsync(request.Workspace, request.SourceText, cancellationToken).ConfigureAwait(false);
         var settings = await _settingsService.LoadAsync(cancellationToken).ConfigureAwait(false);
         var promptProfile = request.PromptProfile;
-        var prompt = _promptBuilder.Build(new TranslationPromptRequest
-        {
-            ProtectedSourceText = protection.ProtectedText,
-            GlossaryEntries = protection.Matches.Select(match => match.Entry).Concat(protection.Hints).ToArray(),
-            StylePrompt = string.IsNullOrWhiteSpace(promptProfile.StylePrompt) ? settings.TranslationStylePrompt : promptProfile.StylePrompt,
-            SourceLanguage = promptProfile.SourceLanguage,
-            TargetLanguage = promptProfile.TargetLanguage,
-            Genre = promptProfile.Genre,
-            TerminologyRules = promptProfile.TerminologyRules,
-            OutputRules = promptProfile.OutputRules
-        });
         var provider = _providerResolver.Resolve(request.ProviderProfile);
+        var usesPrompt = UsesPrompt(request.ProviderProfile, provider);
+        var prompt = usesPrompt
+            ? _promptBuilder.Build(new TranslationPromptRequest
+            {
+                ProtectedSourceText = protection.ProtectedText,
+                GlossaryEntries = protection.Matches.Select(match => match.Entry).Concat(protection.Hints).ToArray(),
+                StylePrompt = string.IsNullOrWhiteSpace(promptProfile.StylePrompt) ? settings.TranslationStylePrompt : promptProfile.StylePrompt,
+                SourceLanguage = promptProfile.SourceLanguage,
+                TargetLanguage = promptProfile.TargetLanguage,
+                Genre = promptProfile.Genre,
+                TerminologyRules = promptProfile.TerminologyRules,
+                OutputRules = promptProfile.OutputRules
+            })
+            : new TranslationPrompt
+            {
+                SourceText = protection.ProtectedText
+            };
         var warnings = new List<string>();
         var failedKeyIds = new HashSet<Guid>();
         var activeProfile = request.ProviderProfile;
         var keyRequired = ProviderProfileRuntimeOptions.IsApiKeyRequired(activeProfile);
-        await WriteDebugAsync(request, "pipeline", "Prompt prepared for provider request.", $"ProtectedChars={protection.ProtectedText.Length} GlossaryMatches={protection.Matches.Count} Provider={activeProfile.Name} Model={activeProfile.ModelId}", cancellationToken).ConfigureAwait(false);
+        await WriteDebugAsync(request, "pipeline", "Provider request prepared.", $"ProtectedChars={protection.ProtectedText.Length} GlossaryMatches={protection.Matches.Count} Provider={activeProfile.Name} Model={activeProfile.ModelId} PromptMode={(usesPrompt ? "AI" : "MachineTranslation")}", cancellationToken).ConfigureAwait(false);
 
-        for (var attempt = 1; attempt <= MaxAttempts; attempt++)
+        var providerAttemptLimit = Math.Clamp(request.ProviderAttemptLimit, 1, MaxAttempts);
+        for (var attempt = 1; attempt <= providerAttemptLimit; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var key = _keySelector.SelectKey(activeProfile, failedKeyIds);
@@ -75,11 +83,11 @@ public sealed class ProviderTranslationPipeline : ITranslationPipeline
             TranslationProviderResponse response;
             try
             {
-                await WriteDebugAsync(request, "provider", $"Calling provider attempt {attempt}/{MaxAttempts}.", $"Provider={activeProfile.Name} Model={activeProfile.ModelId} Key={(key?.DisplayName ?? "(no key)")}", cancellationToken).ConfigureAwait(false);
+                await WriteDebugAsync(request, "provider", $"Calling provider attempt {attempt}/{providerAttemptLimit}.", $"Provider={activeProfile.Name} Model={activeProfile.ModelId} Key={(key?.DisplayName ?? "(no key)")}", cancellationToken).ConfigureAwait(false);
                 response = await provider.TranslateAsync(new TranslationProviderRequest
                 {
                     SourceText = protection.ProtectedText,
-                    Prompt = prompt.FullPrompt,
+                    Prompt = usesPrompt ? prompt.InstructionPrompt : string.Empty,
                     Profile = activeProfile,
                     KeyReference = key,
                     Temperature = activeProfile.Temperature,
@@ -88,7 +96,9 @@ public sealed class ProviderTranslationPipeline : ITranslationPipeline
                     {
                         ["pipeline"] = "translation",
                         ["attempt"] = attempt.ToString(),
-                        ["glossaryEntryCount"] = prompt.DynamicGlossary.Length == 0 ? "0" : protection.Matches.Count.ToString(),
+                        ["providerCategory"] = provider.Descriptor.Category.ToString(),
+                        ["promptMode"] = usesPrompt ? "AI" : "MachineTranslation",
+                        ["glossaryEntryCount"] = usesPrompt && prompt.DynamicGlossary.Length == 0 ? "0" : protection.Matches.Count.ToString(),
                         ["sourceLanguage"] = promptProfile.SourceLanguage,
                         ["targetLanguage"] = promptProfile.TargetLanguage
                     }
@@ -130,7 +140,13 @@ public sealed class ProviderTranslationPipeline : ITranslationPipeline
             await WriteDebugAsync(request, "validation", $"Provider output failed validation on attempt {attempt}.", string.Join(" ", validation.Issues), cancellationToken).ConfigureAwait(false);
         }
 
-        throw new InvalidOperationException($"Provider output failed validation after {MaxAttempts} attempts: {warnings.LastOrDefault()}");
+        throw new InvalidOperationException($"Provider output failed validation after {providerAttemptLimit} attempt(s): {warnings.LastOrDefault()}");
+    }
+
+    private static bool UsesPrompt(ProviderProfile profile, ITranslationProvider provider)
+    {
+        return provider.Descriptor.Category != ProviderCategory.MachineTranslation
+            && profile.Category != ProviderCategory.MachineTranslation;
     }
 
     private Task WriteDebugAsync(TranslationPipelineRequest request, string category, string message, string? detail, CancellationToken cancellationToken)

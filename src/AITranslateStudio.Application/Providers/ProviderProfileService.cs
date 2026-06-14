@@ -1,5 +1,7 @@
 using AITranslateStudio.Application.Settings;
 using AITranslateStudio.Core.Providers;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace AITranslateStudio.Application.Providers;
 
@@ -156,7 +158,7 @@ public sealed class ProviderProfileService : IProviderProfileService
             ModelId = modelId.Trim(),
             Temperature = temperature,
             MaxOutputTokens = maxOutputTokens,
-            SettingsJson = $$"""{"baseUrl":"{{baseUrl.Trim().TrimEnd('/')}}","apiKeyRequired":{{apiKeyRequired.ToString().ToLowerInvariant()}}}"""
+            SettingsJson = BuildProviderSettingsJson(existingProfile?.SettingsJson, baseUrl, apiKeyRequired)
         };
 
         await SaveProfileAsync(profile, cancellationToken).ConfigureAwait(false);
@@ -233,5 +235,29 @@ public sealed class ProviderProfileService : IProviderProfileService
         return string.Equals(providerId, "baidu", StringComparison.OrdinalIgnoreCase)
             ? ProviderCategory.MachineTranslation
             : ProviderCategory.Ai;
+    }
+
+    private static string BuildProviderSettingsJson(string? existingSettingsJson, string baseUrl, bool apiKeyRequired)
+    {
+        JsonObject settings;
+        if (string.IsNullOrWhiteSpace(existingSettingsJson))
+        {
+            settings = [];
+        }
+        else
+        {
+            try
+            {
+                settings = JsonNode.Parse(existingSettingsJson)?.AsObject() ?? [];
+            }
+            catch (JsonException)
+            {
+                settings = [];
+            }
+        }
+
+        settings["baseUrl"] = baseUrl.Trim().TrimEnd('/');
+        settings["apiKeyRequired"] = apiKeyRequired;
+        return settings.ToJsonString(new JsonSerializerOptions { WriteIndented = false });
     }
 }

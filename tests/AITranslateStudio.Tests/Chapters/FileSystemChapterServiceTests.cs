@@ -223,6 +223,30 @@ public sealed class FileSystemChapterServiceTests
     }
 
     [Fact]
+    public async Task DeleteChapterAsync_Should_RejectFilesOutsideChapterRootWithMatchingPrefix()
+    {
+        var root = CreateProjectRoot();
+        var outsideRoot = Path.Combine(root, "source", "chapters-old");
+        Directory.CreateDirectory(outsideRoot);
+        var outsidePath = Path.Combine(outsideRoot, "0001.txt");
+        await File.WriteAllTextAsync(outsidePath, "Outside chapter root");
+
+        try
+        {
+            var service = new FileSystemChapterService();
+
+            var act = () => service.DeleteChapterAsync(CreateWorkspace(root), outsidePath);
+
+            await act.Should().ThrowAsync<FileNotFoundException>();
+            File.Exists(outsidePath).Should().BeTrue();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task AutoProcessChaptersAsync_Should_SplitMergedFilesAndNormalizeNumbering()
     {
         var root = CreateProjectRoot();

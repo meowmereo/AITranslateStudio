@@ -5,6 +5,7 @@ using AITranslateStudio.Application.Providers;
 using AITranslateStudio.Application.Settings;
 using AITranslateStudio.Application.Translation;
 using AITranslateStudio.Core.Dictionaries;
+using AITranslateStudio.Core.Prompts;
 using AITranslateStudio.Core.Projects;
 using AITranslateStudio.Core.Providers;
 using AITranslateStudio.Infrastructure.Dictionaries;
@@ -60,6 +61,8 @@ public sealed class ProviderTranslationPipelineTests
             result.Prompt.DynamicGlossary.Should().Contain("萧炎=Tiêu Viêm");
             result.Prompt.DynamicGlossary.Should().Contain("云岚宗=Vân Lam Tông");
             provider.LastRequestPrompt.Should().Contain("# Core");
+            provider.LastRequestPrompt.Should().NotContain("# Source");
+            provider.LastRequestPrompt.Should().NotContain("[CHAR_0001]望着云岚宗。");
             provider.LastRequestSource.Should().Contain("[CHAR_0001]");
         }
         finally
@@ -115,6 +118,48 @@ public sealed class ProviderTranslationPipelineTests
     }
 
     [Fact]
+    public async Task TranslateSegmentAsync_Should_RespectProviderAttemptLimit()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = new ProjectWorkspace(root, new ProjectMetadata { Title = "Pipeline Attempt Test" });
+            IDictionaryService dictionaryService = new FileSystemDictionaryService(Path.Combine(root, "global-dictionaries"));
+            var provider = new EmptyThenValidProvider();
+            var profile = new ProviderProfile
+            {
+                ProviderId = EmptyThenValidProvider.Id,
+                ModelId = "test-model",
+                KeyPool = [new ProviderKey { DisplayName = "Primary", Priority = 1, EncryptedSecretReference = "key" }]
+            };
+            var pipeline = new ProviderTranslationPipeline(
+                dictionaryService,
+                new TranslationPromptBuilder(),
+                new TranslationOutputValidator(dictionaryService),
+                new ProviderResolver(new ProviderRegistry([provider])),
+                new ProviderKeySelector(),
+                new InMemoryProviderProfileService(profile),
+                new InMemorySettingsService());
+
+            var act = () => pipeline.TranslateSegmentAsync(new TranslationPipelineRequest
+            {
+                Workspace = workspace,
+                SourceText = "萧炎望着云岚宗。",
+                ProviderProfile = profile,
+                ProviderAttemptLimit = 1
+            });
+
+            await act.Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage("*after 1 attempt*");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task TranslateSegmentAsync_Should_RunOpenAiCompatibleLocalProfileWithoutKey()
     {
         var root = CreateProjectRoot();
@@ -149,6 +194,61 @@ public sealed class ProviderTranslationPipelineTests
 
             result.TranslatedText.Should().Be("Plain text.");
             provider.LastKeyReference.Should().BeNull();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task TranslateSegmentAsync_Should_NotSendPromptToMachineTranslationProvider()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = new ProjectWorkspace(root, new ProjectMetadata { Title = "Machine Pipeline Test" });
+            IDictionaryService dictionaryService = new FileSystemDictionaryService(Path.Combine(root, "global-dictionaries"));
+            var profile = new ProviderProfile
+            {
+                ProviderId = PromptlessMachineProvider.Id,
+                Name = "Machine Translate",
+                Category = ProviderCategory.MachineTranslation,
+                ModelId = "machine",
+                KeyPool = [new ProviderKey { DisplayName = "Primary", Priority = 1, EncryptedSecretReference = "key" }]
+            };
+            var promptProfile = new PromptProfile
+            {
+                SourceLanguage = "zh-CN",
+                TargetLanguage = "vi-VN",
+                StylePrompt = "Use novel prose.",
+                TerminologyRules = "Keep names consistent."
+            };
+            var provider = new PromptlessMachineProvider();
+            var pipeline = new ProviderTranslationPipeline(
+                dictionaryService,
+                new TranslationPromptBuilder(),
+                new TranslationOutputValidator(dictionaryService),
+                new ProviderResolver(new ProviderRegistry([provider])),
+                new ProviderKeySelector(),
+                new InMemoryProviderProfileService(profile),
+                new InMemorySettingsService());
+
+            var result = await pipeline.TranslateSegmentAsync(new TranslationPipelineRequest
+            {
+                Workspace = workspace,
+                SourceText = "Plain text.",
+                ProviderProfile = profile,
+                PromptProfile = promptProfile
+            });
+
+            result.TranslatedText.Should().Be("Plain text.");
+            result.Prompt.FullPrompt.Should().BeEmpty();
+            provider.LastRequestPrompt.Should().BeEmpty();
+            provider.LastMetadata.Should().ContainKey("promptMode").WhoseValue.Should().Be("MachineTranslation");
+            provider.LastMetadata.Should().ContainKey("sourceLanguage").WhoseValue.Should().Be("zh-CN");
+            provider.LastMetadata.Should().ContainKey("targetLanguage").WhoseValue.Should().Be("vi-VN");
         }
         finally
         {
@@ -199,6 +299,33 @@ public sealed class ProviderTranslationPipelineTests
         }
     }
 
+    private sealed class EmptyThenValidProvider : ITranslationProvider
+    {
+        public const string Id = "empty.valid";
+
+        private int _attempts;
+
+        public ProviderDescriptor Descriptor { get; } = new(
+            Id,
+            "Empty Then Valid",
+            ProviderCategory.Ai,
+            ProviderCapability.Translation);
+
+        public Task<ProviderConnectionResult> TestConnectionAsync(TranslationProviderRequest request, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new ProviderConnectionResult(true, "ok"));
+        }
+
+        public Task<TranslationProviderResponse> TranslateAsync(TranslationProviderRequest request, CancellationToken cancellationToken = default)
+        {
+            _attempts++;
+            return Task.FromResult(new TranslationProviderResponse
+            {
+                TranslatedText = _attempts == 1 ? string.Empty : request.SourceText
+            });
+        }
+    }
+
     private sealed class RateLimitThenValidProvider : ITranslationProvider
     {
         public const string Id = "rate-limit.valid";
@@ -241,6 +368,29 @@ public sealed class ProviderTranslationPipelineTests
         public Task<TranslationProviderResponse> TranslateAsync(TranslationProviderRequest request, CancellationToken cancellationToken = default)
         {
             LastKeyReference = request.KeyReference;
+            return Task.FromResult(new TranslationProviderResponse { TranslatedText = request.SourceText });
+        }
+    }
+
+    private sealed class PromptlessMachineProvider : ITranslationProvider
+    {
+        public const string Id = "machine.promptless";
+
+        public string LastRequestPrompt { get; private set; } = string.Empty;
+
+        public IReadOnlyDictionary<string, string> LastMetadata { get; private set; } = new Dictionary<string, string>();
+
+        public ProviderDescriptor Descriptor { get; } = new(Id, "Promptless Machine", ProviderCategory.MachineTranslation, ProviderCapability.Translation);
+
+        public Task<ProviderConnectionResult> TestConnectionAsync(TranslationProviderRequest request, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new ProviderConnectionResult(true, "ok"));
+        }
+
+        public Task<TranslationProviderResponse> TranslateAsync(TranslationProviderRequest request, CancellationToken cancellationToken = default)
+        {
+            LastRequestPrompt = request.Prompt;
+            LastMetadata = request.Metadata;
             return Task.FromResult(new TranslationProviderResponse { TranslatedText = request.SourceText });
         }
     }
