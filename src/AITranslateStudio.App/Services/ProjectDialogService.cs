@@ -132,6 +132,36 @@ internal sealed class ProjectDialogService : IProjectDialogService
             : null;
     }
 
+    public string? ShowOpenGlossaryImportDialog()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Import glossary",
+            Filter = "Glossary files|*.json;*.tsv|JSON glossary|*.json|TSV glossary|*.tsv|All files|*.*",
+            Multiselect = false,
+            CheckFileExists = true
+        };
+
+        return dialog.ShowDialog(System.Windows.Application.Current.MainWindow) == true
+            ? dialog.FileName
+            : null;
+    }
+
+    public string? ShowSaveGlossaryExportDialog(string defaultFileName)
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Export glossary",
+            Filter = "JSON glossary|*.json|TSV glossary|*.tsv|All files|*.*",
+            FileName = defaultFileName,
+            OverwritePrompt = true
+        };
+
+        return dialog.ShowDialog(System.Windows.Application.Current.MainWindow) == true
+            ? dialog.FileName
+            : null;
+    }
+
     public string? ShowSelectExportFolderDialog()
     {
         using var dialog = new Forms.FolderBrowserDialog

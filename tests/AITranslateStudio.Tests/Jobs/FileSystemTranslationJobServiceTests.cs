@@ -364,6 +364,232 @@ public sealed class FileSystemTranslationJobServiceTests
     }
 
     [Fact]
+    public async Task RunJobAsync_Should_UseGlossarySnapshotCreatedWithJob()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var chapterPath = await CreateSegmentPlanAsync(workspace);
+            var glossaryStore = new FileSystemCustomGlossaryStore();
+            var glossary = await glossaryStore.SaveAsync(workspace, new CustomGlossary
+            {
+                Name = "Main Glossy",
+                Entries =
+                [
+                    new CustomGlossaryEntry
+                    {
+                        RawText = "First paragraph",
+                        TargetText = "Snapshot Value",
+                        Tag = "first"
+                    }
+                ]
+            });
+            var service = CreateService(customGlossaryStore: glossaryStore);
+            var job = await service.CreateTranslateJobAsync(
+                workspace,
+                chapterPath,
+                CreateProviderProfile(),
+                CreatePromptProfile(),
+                new SegmentSettings { TargetTokens = 6, MaximumTokens = 20 },
+                new JobExecutionOptions
+                {
+                    EnablePreTranslationGlossary = true,
+                    PreTranslationGlossaryId = glossary.Id,
+                    PreTranslationGlossaryName = glossary.Name,
+                    ReplaceGlossaryRawWithTags = true,
+                    RestoreGlossaryTagsAfterTranslation = true
+                });
+
+            await glossaryStore.SaveAsync(workspace, glossary with
+            {
+                Entries =
+                [
+                    glossary.Entries[0] with { TargetText = "Live Value Changed Later" }
+                ]
+            });
+
+            var completedJob = await service.RunJobAsync(workspace, job.Id);
+            var outputText = string.Join("\n", await Task.WhenAll(completedJob.Items.Select(item => File.ReadAllTextAsync(item.OutputPath!))));
+            var snapshotPath = Path.Combine(root, "work", "jobs", job.Id.ToString("N"), "glossary-snapshot.json");
+            var reportPath = Path.Combine(root, "work", "jobs", job.Id.ToString("N"), "glossary-apply-report.jsonl");
+
+            job.GlossarySnapshotPath.Should().Be(snapshotPath);
+            job.GlossarySnapshotEntryCount.Should().Be(1);
+            File.Exists(snapshotPath).Should().BeTrue();
+            File.Exists(reportPath).Should().BeTrue();
+            outputText.Should().Contain("Snapshot Value");
+            outputText.Should().NotContain("Live Value Changed Later");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RunJobAsync_Should_WriteGlossaryReportOnlyForSuccessfulAttempt()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var chapterPath = await CreateSegmentPlanAsync(workspace);
+            var glossaryStore = new FileSystemCustomGlossaryStore();
+            var glossary = await glossaryStore.SaveAsync(workspace, new CustomGlossary
+            {
+                Name = "Main Glossy",
+                Entries =
+                [
+                    new CustomGlossaryEntry
+                    {
+                        RawText = "First paragraph",
+                        TargetText = "Đoạn đầu",
+                        Tag = "first"
+                    }
+                ]
+            });
+            var service = CreateService(new FailOncePipeline(), glossaryStore);
+            var job = await service.CreateTranslateJobAsync(
+                workspace,
+                chapterPath,
+                CreateProviderProfile(),
+                CreatePromptProfile(),
+                new SegmentSettings { TargetTokens = 6, MaximumTokens = 20 },
+                new JobExecutionOptions
+                {
+                    RetryCount = 2,
+                    EnablePreTranslationGlossary = true,
+                    PreTranslationGlossaryId = glossary.Id,
+                    PreTranslationGlossaryName = glossary.Name,
+                    ReplaceGlossaryRawWithTags = true,
+                    RestoreGlossaryTagsAfterTranslation = true
+                });
+
+            var completedJob = await service.RunJobAsync(workspace, job.Id);
+            var reportPath = Path.Combine(root, "work", "jobs", job.Id.ToString("N"), "glossary-apply-report.jsonl");
+            var reportLines = await File.ReadAllLinesAsync(reportPath);
+
+            completedJob.Status.Should().Be(TranslationJobStatus.Completed);
+            reportLines.Should().ContainSingle();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RunJobAsync_Should_ReportMissingGlossaryTargetWhenProviderDropsToken()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var chapterPath = await CreateSegmentPlanAsync(workspace);
+            var glossaryStore = new FileSystemCustomGlossaryStore();
+            var glossary = await glossaryStore.SaveAsync(workspace, new CustomGlossary
+            {
+                Name = "Main Glossy",
+                Entries =
+                [
+                    new CustomGlossaryEntry
+                    {
+                        RawText = "First paragraph",
+                        TargetText = "Đoạn đầu",
+                        Tag = "first"
+                    }
+                ]
+            });
+            var service = CreateService(new DroppedTokenPipeline(), glossaryStore);
+            var job = await service.CreateTranslateJobAsync(
+                workspace,
+                chapterPath,
+                CreateProviderProfile(),
+                CreatePromptProfile(),
+                new SegmentSettings { TargetTokens = 6, MaximumTokens = 20 },
+                new JobExecutionOptions
+                {
+                    EnablePreTranslationGlossary = true,
+                    PreTranslationGlossaryId = glossary.Id,
+                    PreTranslationGlossaryName = glossary.Name,
+                    ReplaceGlossaryRawWithTags = true,
+                    RestoreGlossaryTagsAfterTranslation = true
+                });
+
+            var completedJob = await service.RunJobAsync(workspace, job.Id);
+            var reportPath = Path.Combine(root, "work", "jobs", job.Id.ToString("N"), "glossary-apply-report.jsonl");
+            var report = JsonConvert.DeserializeObject<GlossaryApplyReport>((await File.ReadAllLinesAsync(reportPath)).Single());
+
+            completedJob.Status.Should().Be(TranslationJobStatus.Completed);
+            report.Should().NotBeNull();
+            report!.MissingTargetTexts.Should().ContainSingle("Đoạn đầu");
+            report.UnrestoredTokens.Should().BeEmpty();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RunJobAsync_Should_NotReportMissingGlossaryTargetWhenRestoreIsDisabled()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var chapterPath = await CreateSegmentPlanAsync(workspace);
+            var glossaryStore = new FileSystemCustomGlossaryStore();
+            var glossary = await glossaryStore.SaveAsync(workspace, new CustomGlossary
+            {
+                Name = "Main Glossy",
+                Entries =
+                [
+                    new CustomGlossaryEntry
+                    {
+                        RawText = "First paragraph",
+                        TargetText = "Đoạn đầu",
+                        Tag = "first"
+                    }
+                ]
+            });
+            var service = CreateService(new DroppedTokenPipeline(), glossaryStore);
+            var job = await service.CreateTranslateJobAsync(
+                workspace,
+                chapterPath,
+                CreateProviderProfile(),
+                CreatePromptProfile(),
+                new SegmentSettings { TargetTokens = 6, MaximumTokens = 20 },
+                new JobExecutionOptions
+                {
+                    EnablePreTranslationGlossary = true,
+                    PreTranslationGlossaryId = glossary.Id,
+                    PreTranslationGlossaryName = glossary.Name,
+                    ReplaceGlossaryRawWithTags = true,
+                    RestoreGlossaryTagsAfterTranslation = false
+                });
+
+            var completedJob = await service.RunJobAsync(workspace, job.Id);
+            var reportPath = Path.Combine(root, "work", "jobs", job.Id.ToString("N"), "glossary-apply-report.jsonl");
+            var report = JsonConvert.DeserializeObject<GlossaryApplyReport>((await File.ReadAllLinesAsync(reportPath)).Single());
+
+            completedJob.Status.Should().Be(TranslationJobStatus.Completed);
+            report.Should().NotBeNull();
+            report!.MissingTargetTexts.Should().BeEmpty();
+            report.UnrestoredTokens.Should().BeEmpty();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ResumeJobAsync_Should_RetryFailedSegments()
     {
         var root = CreateProjectRoot();
@@ -517,6 +743,35 @@ public sealed class FileSystemTranslationJobServiceTests
             rerunJob.Status.Should().Be(TranslationJobStatus.Completed);
             pipeline.CallCount.Should().Be(firstRunCount);
             completedJob.Items.Select(item => item.OutputPath).Should().BeEquivalentTo(rerunJob.Items.Select(item => item.OutputPath));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RunJobAsync_Should_RegenerateCompletedSegmentsWhenOutputFileIsMissing()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var chapterPath = await CreateSegmentPlanAsync(workspace);
+            var pipeline = new CountingTranslationPipeline();
+            var service = CreateService(pipeline);
+            var job = await service.CreateTranslateJobAsync(workspace, chapterPath, CreateProviderProfile(), CreatePromptProfile());
+            var completedJob = await service.RunJobAsync(workspace, job.Id);
+            var missingOutputPath = completedJob.Items[0].OutputPath!;
+            File.Delete(missingOutputPath);
+            var firstRunCount = pipeline.CallCount;
+
+            var rerunJob = await service.RunJobAsync(workspace, completedJob.Id);
+
+            rerunJob.Status.Should().Be(TranslationJobStatus.Completed);
+            pipeline.CallCount.Should().Be(firstRunCount + 1);
+            rerunJob.Items.Should().OnlyContain(item => File.Exists(item.OutputPath));
         }
         finally
         {
@@ -690,6 +945,18 @@ public sealed class FileSystemTranslationJobServiceTests
             return Task.FromResult(new TranslationPipelineResult
             {
                 TranslatedText = "[retry-ok] " + request.SourceText
+            });
+        }
+    }
+
+    private sealed class DroppedTokenPipeline : ITranslationPipeline
+    {
+        public Task<TranslationPipelineResult> TranslateSegmentAsync(TranslationPipelineRequest request, CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new TranslationPipelineResult
+            {
+                TranslatedText = "Provider returned text without the protected glossary token.",
+                Attempts = 1
             });
         }
     }

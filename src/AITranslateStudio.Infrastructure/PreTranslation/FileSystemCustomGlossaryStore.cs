@@ -70,7 +70,16 @@ public sealed partial class FileSystemCustomGlossaryStore : ICustomGlossaryStore
                     Id = string.IsNullOrWhiteSpace(entry.Id) ? Guid.NewGuid().ToString("N") : entry.Id.Trim(),
                     RawText = entry.RawText.Trim(),
                     TargetText = entry.TargetText.Trim(),
-                    Tag = NormalizeTag(entry.Tag)
+                    Tag = NormalizeTag(entry.Tag),
+                    Priority = Math.Max(0, entry.Priority),
+                    OccurrenceCount = Math.Max(0, entry.OccurrenceCount),
+                    Note = string.IsNullOrWhiteSpace(entry.Note) ? null : entry.Note.Trim(),
+                    CreatedFromSuggestionId = string.IsNullOrWhiteSpace(entry.CreatedFromSuggestionId) ? null : entry.CreatedFromSuggestionId.Trim(),
+                    SampleContexts = entry.SampleContexts
+                        .Where(context => !string.IsNullOrWhiteSpace(context))
+                        .Select(context => context.Trim())
+                        .Distinct(StringComparer.Ordinal)
+                        .ToArray()
                 })
                 .ToArray(),
             UpdatedAtUtc = DateTimeOffset.UtcNow

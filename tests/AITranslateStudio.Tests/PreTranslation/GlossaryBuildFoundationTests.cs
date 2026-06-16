@@ -346,6 +346,91 @@ public sealed class GlossaryBuildFoundationTests
         }
     }
 
+    [Fact]
+    public void GlossaryApplyService_Should_ApplyLongestMatchesAndReportSkippedOverlaps()
+    {
+        var service = new GlossaryApplyService();
+        var glossary = new CustomGlossary
+        {
+            Entries =
+            [
+                new CustomGlossaryEntry { RawText = "青云", TargetText = "Thanh Vân", Tag = "place" },
+                new CustomGlossaryEntry { RawText = "青云宗", TargetText = "Thanh Vân Tông", Tag = "sect" }
+            ]
+        };
+
+        var result = service.Apply("林凡来到青云宗。", glossary, new GlossaryApplyOptions());
+        var restored = service.Restore("Lâm Phàm đến <sect>.", result, new GlossaryApplyOptions());
+
+        result.AppliedText.Should().Be("林凡来到<sect>。");
+        result.Matches.Should().ContainSingle(match => match.RawText == "青云宗");
+        result.SkippedOverlaps.Should().ContainSingle(match => match.RawText == "青云");
+        restored.Should().Be("Lâm Phàm đến Thanh Vân Tông.");
+    }
+
+    [Fact]
+    public void GlossaryApplyService_Should_SupportDirectTargetReplacement()
+    {
+        var service = new GlossaryApplyService();
+        var glossary = new CustomGlossary
+        {
+            Entries =
+            [
+                new CustomGlossaryEntry { RawText = "林凡", TargetText = "Lâm Phàm", Tag = "mainchar1" }
+            ]
+        };
+
+        var result = service.Apply("林凡来到青云宗。", glossary, new GlossaryApplyOptions { ReplaceRawWithTags = false });
+        var restored = service.Restore(result.AppliedText, result, new GlossaryApplyOptions { ReplaceRawWithTags = false });
+
+        result.AppliedText.Should().Be("Lâm Phàm来到青云宗。");
+        result.RestoreMap.Should().BeEmpty();
+        restored.Should().Be(result.AppliedText);
+    }
+
+    [Fact]
+    public void GlossaryApplyService_Should_RespectEntryStrategy()
+    {
+        var service = new GlossaryApplyService();
+        var glossary = new CustomGlossary
+        {
+            Entries =
+            [
+                new CustomGlossaryEntry { RawText = "林凡", TargetText = "Lâm Phàm", Tag = "mainchar1", Strategy = GlossaryStrategy.ProtectThenReplace },
+                new CustomGlossaryEntry { RawText = "青云宗", TargetText = "Thanh Vân Tông", Tag = "sect", Strategy = GlossaryStrategy.PromptOnly },
+                new CustomGlossaryEntry { RawText = "禁词", TargetText = "Ignored", Tag = "ignored", Strategy = GlossaryStrategy.Ignore }
+            ]
+        };
+
+        var result = service.Apply("林凡来到青云宗，看到禁词。", glossary, new GlossaryApplyOptions());
+
+        result.AppliedText.Should().Contain("<mainchar1>");
+        result.AppliedText.Should().Contain("青云宗");
+        result.AppliedText.Should().Contain("禁词");
+        result.Matches.Should().ContainSingle(match => match.RawText == "林凡");
+    }
+
+    [Fact]
+    public void GlossaryApplyService_Should_CreateUniqueTokensForDuplicateTags()
+    {
+        var service = new GlossaryApplyService();
+        var glossary = new CustomGlossary
+        {
+            Entries =
+            [
+                new CustomGlossaryEntry { RawText = "林凡", TargetText = "Lâm Phàm", Tag = "name" },
+                new CustomGlossaryEntry { RawText = "韩立", TargetText = "Hàn Lập", Tag = "name" }
+            ]
+        };
+
+        var result = service.Apply("林凡见到韩立。", glossary, new GlossaryApplyOptions());
+        var restored = service.Restore("Có <name> và <name_2>.", result, new GlossaryApplyOptions());
+
+        result.AppliedText.Should().Contain("<name>");
+        result.AppliedText.Should().Contain("<name_2>");
+        restored.Should().Be("Có Lâm Phàm và Hàn Lập.");
+    }
+
     private static async Task<string> CreateChapterAsync(ProjectWorkspace workspace, string fileName, string text)
     {
         var path = Path.Combine(workspace.RootPath, "source", "chapters", fileName);

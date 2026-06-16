@@ -48,6 +48,7 @@ public sealed partial class FileSystemReviewService : IReviewService
             }
             else if (ShouldRefreshDraftFromJob(existing, entry.Job))
             {
+                ClearReviewChapterDeletedMarker(workspace, chapterNumber);
                 await RefreshDraftFromJobAsync(workspace, existing, entry.Job, entry.ChapterSourceFilePath, cancellationToken).ConfigureAwait(false);
             }
         }
@@ -78,9 +79,8 @@ public sealed partial class FileSystemReviewService : IReviewService
     {
         return jobs
             .Where(job => job.JobType == TranslationJobType.Translate && job.Status != TranslationJobStatus.Cancelled)
-            .SelectMany(job => ResolveJobChapterPaths(job)
-                .Where(chapterPath => IsChapterTranslationComplete(job, chapterPath))
-                .Select(chapterPath => new ReviewableJobChapterEntry(job, chapterPath, ParseChapterNumber(chapterPath))))
+            .SelectMany(job => ResolveJobChapterEntries(job)
+                .Where(entry => IsChapterTranslationComplete(job, entry.ChapterSourceFilePath)))
             .GroupBy(entry => entry.ChapterNumber)
             .Select(group => group
                 .OrderByDescending(entry => entry.Job.UpdatedAtUtc)
@@ -320,9 +320,9 @@ public sealed partial class FileSystemReviewService : IReviewService
         }
 
         var jobs = await _jobService.LoadJobsAsync(workspace, cancellationToken).ConfigureAwait(false);
-        foreach (var chapterPath in ResolveLatestReviewableJobEntries(jobs).Select(entry => entry.ChapterSourceFilePath))
+        foreach (var entry in ResolveLatestReviewableJobEntries(jobs))
         {
-            chapterNumbers.Add(ParseChapterNumber(chapterPath));
+            chapterNumbers.Add(entry.ChapterNumber);
         }
 
         foreach (var chapterNumber in chapterNumbers.Where(number => number >= 0))
@@ -495,7 +495,7 @@ public sealed partial class FileSystemReviewService : IReviewService
 
     private async Task<ReviewChapter> CreateDraftFromJobAsync(ProjectWorkspace workspace, TranslationJob job, string chapterSourceFilePath, CancellationToken cancellationToken)
     {
-        var chapterNumber = ParseChapterNumber(chapterSourceFilePath);
+        var chapterNumber = ResolveJobChapterNumber(job, chapterSourceFilePath);
         var draftPath = DraftPath(workspace, chapterNumber);
         Directory.CreateDirectory(Path.GetDirectoryName(draftPath)!);
         var text = await BuildDraftTextFromJobAsync(job, chapterSourceFilePath, cancellationToken).ConfigureAwait(false);
@@ -572,7 +572,9 @@ public sealed partial class FileSystemReviewService : IReviewService
             .ToArray();
 
         return chapterItems.Length > 0
-            && chapterItems.All(item => item.Status == TranslationJobItemStatus.Completed && !string.IsNullOrWhiteSpace(item.OutputPath));
+            && chapterItems.All(item => item.Status == TranslationJobItemStatus.Completed
+                && !string.IsNullOrWhiteSpace(item.OutputPath)
+                && File.Exists(item.OutputPath));
     }
 
     private static string NormalizeTranslatedChapterTitle(string translatedText, string fallbackTitle, int chapterNumber)
@@ -822,6 +824,39 @@ public sealed partial class FileSystemReviewService : IReviewService
     private static int CountWords(string text)
     {
         return WordRegex().Matches(text).Count;
+    }
+
+    private static IReadOnlyList<ReviewableJobChapterEntry> ResolveJobChapterEntries(TranslationJob job)
+    {
+        var usedNumbers = new HashSet<int>();
+        var entries = new List<ReviewableJobChapterEntry>();
+        var chapterPaths = ResolveJobChapterPaths(job);
+
+        for (var index = 0; index < chapterPaths.Count; index++)
+        {
+            var chapterPath = chapterPaths[index];
+            var chapterNumber = ParseChapterNumber(chapterPath);
+
+            if (chapterNumber <= 0 || !usedNumbers.Add(chapterNumber))
+            {
+                chapterNumber = index + 1;
+                while (!usedNumbers.Add(chapterNumber))
+                {
+                    chapterNumber++;
+                }
+            }
+
+            entries.Add(new ReviewableJobChapterEntry(job, chapterPath, chapterNumber));
+        }
+
+        return entries;
+    }
+
+    private static int ResolveJobChapterNumber(TranslationJob job, string chapterSourceFilePath)
+    {
+        return ResolveJobChapterEntries(job)
+            .FirstOrDefault(entry => string.Equals(entry.ChapterSourceFilePath, chapterSourceFilePath, StringComparison.OrdinalIgnoreCase))
+            ?.ChapterNumber ?? ParseChapterNumber(chapterSourceFilePath);
     }
 
     private static IReadOnlyList<string> ResolveJobChapterPaths(TranslationJob job)

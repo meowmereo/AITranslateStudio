@@ -42,6 +42,7 @@ public static class DependencyInjection
         services.AddSingleton<IRepeatedPhraseAnalyzer, RepeatedPhraseAnalyzer>();
         services.AddSingleton<IPhraseCandidateFilter, PhraseCandidateFilter>();
         services.AddSingleton<IGlossarySuggestionValidator, GlossarySuggestionValidator>();
+        services.AddSingleton<IGlossaryApplyService, GlossaryApplyService>();
         services.AddSingleton<IGlossarySuggestionStore, FileSystemGlossarySuggestionStore>();
         services.AddSingleton<ICustomGlossaryStore, FileSystemCustomGlossaryStore>();
         services.AddSingleton<IEpubExportService, FileSystemEpubExportService>();

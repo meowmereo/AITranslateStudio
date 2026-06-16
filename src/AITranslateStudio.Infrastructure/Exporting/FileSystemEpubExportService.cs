@@ -57,7 +57,7 @@ public sealed partial class FileSystemEpubExportService : IEpubExportService
             }
 
             await WriteEntryAsync(archive, "META-INF/container.xml", CreateContainerXml(), cancellationToken).ConfigureAwait(false);
-            await WriteEntryAsync(archive, "OEBPS/styles/book.css", CreateCss(), cancellationToken).ConfigureAwait(false);
+            await WriteEntryAsync(archive, "OEBPS/styles/book.css", CreateCss(options), cancellationToken).ConfigureAwait(false);
 
             var chapterItems = new List<EpubChapterItem>();
             foreach (var chapter in chapters)
@@ -67,7 +67,7 @@ public sealed partial class FileSystemEpubExportService : IEpubExportService
                 var item = CreateChapterItem(chapter, text, options);
                 var fileName = $"chapter-{chapter.ChapterNumber:0000}.xhtml";
                 item = item with { FileName = fileName };
-                await WriteEntryAsync(archive, $"OEBPS/Text/{fileName}", CreateChapterXhtml(item), cancellationToken).ConfigureAwait(false);
+                await WriteEntryAsync(archive, $"OEBPS/Text/{fileName}", CreateChapterXhtml(metadata, item), cancellationToken).ConfigureAwait(false);
                 chapterItems.Add(item);
             }
 
@@ -255,38 +255,124 @@ public sealed partial class FileSystemEpubExportService : IEpubExportService
         return new EpubChapterItem(chapter.ChapterNumber, title, string.Empty, body);
     }
 
-    private static string CreateChapterXhtml(EpubChapterItem chapter)
+    private static string CreateChapterXhtml(EpubMetadata metadata, EpubChapterItem chapter)
     {
         var paragraphs = NormalizeText(chapter.Text)
             .Split([Environment.NewLine + Environment.NewLine], StringSplitOptions.RemoveEmptyEntries)
-            .Select(paragraph => $"  <p>{SecurityElement.Escape(paragraph.Trim()).Replace(Environment.NewLine, "<br/>", StringComparison.Ordinal)}</p>");
+            .Select(paragraph => $"    <p>{SecurityElement.Escape(paragraph.Trim()).Replace(Environment.NewLine, "<br/>", StringComparison.Ordinal)}</p>");
 
         return $$"""
             <?xml version="1.0" encoding="UTF-8"?>
             <!DOCTYPE html>
-            <html xmlns="http://www.w3.org/1999/xhtml">
+            <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="{{SecurityElement.Escape(metadata.Language)}}" xml:lang="{{SecurityElement.Escape(metadata.Language)}}">
             <head>
               <title>{{SecurityElement.Escape(chapter.Title)}}</title>
               <link rel="stylesheet" type="text/css" href="../styles/book.css"/>
             </head>
             <body>
+              <section epub:type="chapter" class="chapter">
               <h1>{{SecurityElement.Escape(chapter.Title)}}</h1>
             {{string.Join(Environment.NewLine, paragraphs)}}
+              </section>
             </body>
             </html>
             """;
     }
 
-    private static string CreateCss()
+    private static string CreateCss(EpubExportOptions options)
     {
-        return """
-            body { font-family: serif; line-height: 1.6; margin: 1.5em; }
-            h1 { text-align: center; margin-bottom: 1.2em; }
-            p { margin: 0 0 1em 0; text-indent: 1.5em; }
-            nav ol { list-style-type: decimal; }
-            body.cover { margin: 0; text-align: center; }
-            body.cover img { max-width: 100%; max-height: 100%; }
+        var marginTop = FormatCssNumber(Clamp(options.BodyMarginTopPercent, 0, 15));
+        var marginRight = FormatCssNumber(Clamp(options.BodyMarginRightPercent, 0, 15));
+        var marginBottom = FormatCssNumber(Clamp(options.BodyMarginBottomPercent, 0, 15));
+        var marginLeft = FormatCssNumber(Clamp(options.BodyMarginLeftPercent, 0, 15));
+        var lineHeight = FormatCssNumber(Clamp(options.LineHeight, 1.1, 2.4));
+        var paragraphIndent = FormatCssNumber(Clamp(options.ParagraphIndentEm, 0, 4));
+        var paragraphSpacing = FormatCssNumber(Clamp(options.ParagraphSpacingEm, 0, 2));
+        var titleFontSize = FormatCssNumber(Clamp(options.ChapterTitleFontSizeEm, 1, 3));
+        var titleBottomMargin = FormatCssNumber(Clamp(options.ChapterTitleBottomMarginEm, 0.5, 4));
+
+        return $$"""
+            html {
+              margin: 0;
+              padding: 0;
+            }
+
+            body {
+              font-family: serif;
+              line-height: {{lineHeight}};
+              margin: 0;
+              padding: {{marginTop}}% {{marginRight}}% {{marginBottom}}% {{marginLeft}}%;
+              text-align: justify;
+              widows: 2;
+              orphans: 2;
+            }
+
+            .chapter h1 {
+              font-size: {{titleFontSize}}em;
+              line-height: 1.3;
+              text-align: center;
+              margin: 0 0 {{titleBottomMargin}}em 0;
+              padding: 0;
+              font-weight: bold;
+              page-break-after: avoid;
+              break-after: avoid;
+            }
+
+            p {
+              margin: 0;
+              text-indent: {{paragraphIndent}}em;
+            }
+
+            p + p {
+              margin-top: {{paragraphSpacing}}em;
+            }
+
+            nav {
+              padding: {{marginTop}}% {{marginRight}}% {{marginBottom}}% {{marginLeft}}%;
+            }
+
+            nav h1 {
+              text-align: center;
+              margin: 0 0 1.2em 0;
+            }
+
+            nav ol {
+              list-style-type: decimal;
+              margin: 0;
+              padding-left: 1.4em;
+            }
+
+            nav li {
+              margin: 0.4em 0;
+            }
+
+            body.cover {
+              margin: 0;
+              padding: 0;
+              text-align: center;
+            }
+
+            body.cover section {
+              margin: 0;
+              padding: 0;
+            }
+
+            body.cover img {
+              max-width: 100%;
+              max-height: 100vh;
+              object-fit: contain;
+            }
             """;
+    }
+
+    private static double Clamp(double value, double minimum, double maximum)
+    {
+        return double.IsFinite(value) ? Math.Clamp(value, minimum, maximum) : minimum;
+    }
+
+    private static string FormatCssNumber(double value)
+    {
+        return value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private static EpubCover? ResolveValidCover(ProjectWorkspace workspace, EpubExportOptions options, List<string> warnings)

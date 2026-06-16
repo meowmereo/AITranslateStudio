@@ -41,6 +41,12 @@ public partial class MainWindowViewModel : ObservableObject
     private const double ExpandedSidebarWidth = 240;
     private const double CollapsedSidebarWidth = 0;
     private const string DefaultChapterSplitPattern = "^(?:Chương\\s+\\d+|Chapter\\s+\\d+|第\\s*\\d+\\s*章|第\\s*\\d+\\s*集|Tập\\s+\\d+|Quyển\\s+\\d+|卷\\s*\\d+)\\b";
+    private static readonly JsonSerializerOptions GlossaryJsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true
+    };
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(RecentProjectsVisibility))]
@@ -118,6 +124,9 @@ public partial class MainWindowViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(DeleteSelectedCustomGlossaryEntriesCommand))]
     [NotifyCanExecuteChangedFor(nameof(ClearGlossarySuggestionsCommand))]
     [NotifyCanExecuteChangedFor(nameof(SaveGlossarySuggestionRowsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(NormalizeCustomGlossaryTagsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ImportCustomGlossaryCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ExportSelectedCustomGlossaryCommand))]
     [NotifyCanExecuteChangedFor(nameof(LoadReviewQueueCommand))]
     [NotifyCanExecuteChangedFor(nameof(OpenReviewChapterCommand))]
     [NotifyCanExecuteChangedFor(nameof(ApproveReviewChapterCommand))]
@@ -180,6 +189,9 @@ public partial class MainWindowViewModel : ObservableObject
 
     [ObservableProperty]
     private string _jobItemStatus = "Select a job to inspect segment progress.";
+
+    [ObservableProperty]
+    private string _jobGlossaryReportStatus = "Select a job to inspect glossary snapshot and apply report.";
 
     [ObservableProperty]
     private int _jobTimeoutSeconds = 120;
@@ -311,6 +323,14 @@ public partial class MainWindowViewModel : ObservableObject
 
     [ObservableProperty]
     private string _customGlossaryName = "Main Glossary";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CustomGlossaryStatsText))]
+    private string _customGlossarySearchText = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CustomGlossaryStatsText))]
+    private string _customGlossaryFilter = "All";
 
     [ObservableProperty]
     private bool _selectAllCustomGlossaryEntries;
@@ -481,6 +501,33 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _exportEpubRemoveFirstLineWhenUsedAsTitle = true;
 
     [ObservableProperty]
+    private double _exportEpubMarginTopPercent = 5;
+
+    [ObservableProperty]
+    private double _exportEpubMarginRightPercent = 5;
+
+    [ObservableProperty]
+    private double _exportEpubMarginBottomPercent = 5;
+
+    [ObservableProperty]
+    private double _exportEpubMarginLeftPercent = 5;
+
+    [ObservableProperty]
+    private double _exportEpubLineHeight = 1.65;
+
+    [ObservableProperty]
+    private double _exportEpubParagraphIndentEm = 1.5;
+
+    [ObservableProperty]
+    private double _exportEpubParagraphSpacingEm = 0.35;
+
+    [ObservableProperty]
+    private double _exportEpubTitleFontSizeEm = 1.45;
+
+    [ObservableProperty]
+    private double _exportEpubTitleBottomMarginEm = 1.8;
+
+    [ObservableProperty]
     private string _stabilizationStatus = "Crash recovery is active.";
 
     [ObservableProperty]
@@ -609,10 +656,12 @@ public partial class MainWindowViewModel : ObservableObject
         JobChapterProgress = [];
         JobItems = [];
         JobDebugLines = [];
+        JobGlossaryReportLines = [];
         DictionaryEntries = [];
         GlossarySuggestions = [];
         CustomGlossaries = [];
         CustomGlossaryEntries = [];
+        FilteredCustomGlossaryEntries = [];
         ReviewChapters = [];
         ReviewEditorChapters = [];
         ReviewVersions = [];
@@ -670,6 +719,8 @@ public partial class MainWindowViewModel : ObservableObject
 
     public ObservableCollection<string> JobDebugLines { get; }
 
+    public ObservableCollection<string> JobGlossaryReportLines { get; }
+
     public ObservableCollection<DictionaryEntryRowViewModel> DictionaryEntries { get; }
 
     public ObservableCollection<GlossarySuggestionRowViewModel> GlossarySuggestions { get; }
@@ -678,16 +729,26 @@ public partial class MainWindowViewModel : ObservableObject
 
     public ObservableCollection<CustomGlossaryEntryRowViewModel> CustomGlossaryEntries { get; }
 
+    public ObservableCollection<CustomGlossaryEntryRowViewModel> FilteredCustomGlossaryEntries { get; }
+
     public string CustomGlossaryStatsText
     {
         get
         {
             var selectedSaved = SelectedCustomGlossary?.Glossary.Entries.Count ?? 0;
             var draftRows = CustomGlossaryEntries.Count(entry => !string.IsNullOrWhiteSpace(entry.RawText));
+            var visibleRows = FilteredCustomGlossaryEntries.Count(entry => !string.IsNullOrWhiteSpace(entry.RawText));
+            var warnings = CustomGlossaryEntries.Count(entry => entry.HasLibraryWarning);
             var totalSaved = CustomGlossaries.Sum(glossary => glossary.Glossary.Entries.Count);
-            return $"Selected: {selectedSaved:N0} saved | Draft rows: {draftRows:N0} | All glossy: {totalSaved:N0}";
+            return $"Selected: {selectedSaved:N0} saved | Visible: {visibleRows:N0}/{draftRows:N0} | Warnings: {warnings:N0} | All glossary: {totalSaved:N0}";
         }
     }
+
+    public IReadOnlyList<string> CustomGlossaryFilters { get; } = ["All", "Warnings", "Duplicates", "Missing target", "Missing tag"];
+
+    public IReadOnlyList<GlossaryEntryType> GlossaryEntryTypeOptions { get; } = Enum.GetValues<GlossaryEntryType>();
+
+    public IReadOnlyList<GlossaryStrategy> GlossaryStrategyOptions { get; } = Enum.GetValues<GlossaryStrategy>();
 
     public ObservableCollection<ReviewChapterRowViewModel> ReviewChapters { get; }
 
@@ -1013,10 +1074,20 @@ public partial class MainWindowViewModel : ObservableObject
 
     partial void OnSelectAllCustomGlossaryEntriesChanged(bool value)
     {
-        foreach (var entry in CustomGlossaryEntries)
+        foreach (var entry in FilteredCustomGlossaryEntries)
         {
             entry.IsSelected = value;
         }
+    }
+
+    partial void OnCustomGlossarySearchTextChanged(string value)
+    {
+        RefreshCustomGlossaryLibraryView();
+    }
+
+    partial void OnCustomGlossaryFilterChanged(string value)
+    {
+        RefreshCustomGlossaryLibraryView();
     }
 
     partial void OnSelectedCustomGlossaryChanged(CustomGlossaryRowViewModel? value)
@@ -1793,11 +1864,16 @@ public partial class MainWindowViewModel : ObservableObject
             };
             var entries = glossary.Entries.ToList();
             var existingIndex = entries.FindIndex(entry => string.Equals(entry.RawText, rawText.Trim(), StringComparison.Ordinal));
+            var dictionaryType = MapDictionaryTypeToGlossaryType(ParseEnum(DictionaryType, DictionaryEntryType.GeneralTerm));
             var entry = new CustomGlossaryEntry
             {
                 RawText = rawText.Trim(),
                 TargetText = (targetText ?? string.Empty).Trim(),
-                Tag = NormalizeCustomGlossaryTag(string.Empty, MapDictionaryTypeToGlossaryType(ParseEnum(DictionaryType, DictionaryEntryType.GeneralTerm)), entries.Count + 1)
+                Tag = NormalizeCustomGlossaryTag(string.Empty, dictionaryType, entries.Count + 1),
+                Type = dictionaryType,
+                Strategy = GlossaryStrategy.ProtectThenReplace,
+                Priority = Math.Max(0, DictionaryPriority),
+                Note = string.IsNullOrWhiteSpace(DictionaryNote) ? null : DictionaryNote.Trim()
             };
 
             if (existingIndex >= 0)
@@ -1805,7 +1881,11 @@ public partial class MainWindowViewModel : ObservableObject
                 entries[existingIndex] = entries[existingIndex] with
                 {
                     TargetText = entry.TargetText,
-                    Tag = string.IsNullOrWhiteSpace(entries[existingIndex].Tag) ? entry.Tag : entries[existingIndex].Tag
+                    Tag = string.IsNullOrWhiteSpace(entries[existingIndex].Tag) ? entry.Tag : entries[existingIndex].Tag,
+                    Type = entry.Type,
+                    Strategy = entry.Strategy,
+                    Priority = Math.Max(entries[existingIndex].Priority, entry.Priority),
+                    Note = entry.Note ?? entries[existingIndex].Note
                 };
             }
             else
@@ -2106,7 +2186,14 @@ public partial class MainWindowViewModel : ObservableObject
                 {
                     RawText = rawText,
                     TargetText = targetText,
-                    Tag = tag
+                    Tag = tag,
+                    Type = suggestion.Type,
+                    Strategy = suggestion.Strategy,
+                    Priority = Math.Max(0, suggestion.OccurrenceCount),
+                    OccurrenceCount = Math.Max(0, suggestion.OccurrenceCount),
+                    Note = string.IsNullOrWhiteSpace(row.Note) ? suggestion.Note : row.Note.Trim(),
+                    CreatedFromSuggestionId = suggestion.Id,
+                    SampleContexts = suggestion.SampleContexts
                 };
 
                 if (existingIndex >= 0)
@@ -2114,7 +2201,14 @@ public partial class MainWindowViewModel : ObservableObject
                     entries[existingIndex] = entries[existingIndex] with
                     {
                         TargetText = targetText,
-                        Tag = tag
+                        Tag = tag,
+                        Type = suggestion.Type,
+                        Strategy = suggestion.Strategy,
+                        Priority = Math.Max(entries[existingIndex].Priority, entry.Priority),
+                        OccurrenceCount = Math.Max(entries[existingIndex].OccurrenceCount, entry.OccurrenceCount),
+                        Note = entry.Note ?? entries[existingIndex].Note,
+                        CreatedFromSuggestionId = entries[existingIndex].CreatedFromSuggestionId ?? entry.CreatedFromSuggestionId,
+                        SampleContexts = entry.SampleContexts.Count > 0 ? entry.SampleContexts : entries[existingIndex].SampleContexts
                     };
                     updated++;
                 }
@@ -2177,26 +2271,150 @@ public partial class MainWindowViewModel : ObservableObject
             return;
         }
 
-        var glossary = SelectedCustomGlossary?.Glossary ?? new CustomGlossary
-        {
-            ProjectId = CurrentProject.Metadata.Id.ToString("N")
-        };
-        var name = string.IsNullOrWhiteSpace(CustomGlossaryName) ? "Custom Glossary" : CustomGlossaryName.Trim();
-
         try
         {
-            var entries = MergeCustomGlossaryEntries(CustomGlossaryEntries.Select(row => row.ToEntry()));
-            var saved = await _customGlossaryStore.SaveAsync(CurrentProject, glossary with
-            {
-                Name = name,
-                Entries = entries
-            });
-            await LoadCustomGlossariesAsync(saved.Id);
+            var saved = await SaveCustomGlossaryDraftAsync();
             GlossaryBuilderStatus = $"Saved custom glossary '{saved.Name}' with {saved.Entries.Count:N0} item(s).";
         }
         catch (Exception ex)
         {
             _projectDialogService.ShowError(ex.Message, "Save Custom Glossary Failed");
+        }
+    }
+
+    private async Task<CustomGlossary> SaveCustomGlossaryDraftAsync()
+    {
+        if (CurrentProject is null)
+        {
+            throw new InvalidOperationException("Open a project before saving a glossary.");
+        }
+
+        var glossary = SelectedCustomGlossary?.Glossary ?? new CustomGlossary
+        {
+            ProjectId = CurrentProject.Metadata.Id.ToString("N")
+        };
+        var name = string.IsNullOrWhiteSpace(CustomGlossaryName) ? "Custom Glossary" : CustomGlossaryName.Trim();
+        var selectedEntryIds = CustomGlossaryEntries
+            .Where(entry => entry.IsSelected)
+            .Select(entry => entry.Id)
+            .ToHashSet(StringComparer.Ordinal);
+        var entries = MergeCustomGlossaryEntries(CustomGlossaryEntries.Select(row => row.ToEntry()));
+        var saved = await _customGlossaryStore.SaveAsync(CurrentProject, glossary with
+        {
+            Name = name,
+            Entries = entries
+        });
+        await LoadCustomGlossariesAsync(saved.Id);
+        RestoreCustomGlossaryEntrySelection(selectedEntryIds);
+        return saved;
+    }
+
+    private async Task SaveSelectedCustomGlossaryForJobSnapshotAsync()
+    {
+        if (CurrentProject is null || !JobEnablePreTranslationGlossary || SelectedJobCustomGlossary is null)
+        {
+            return;
+        }
+
+        if (SelectedCustomGlossary is null || !string.Equals(SelectedCustomGlossary.Id, SelectedJobCustomGlossary.Id, StringComparison.Ordinal))
+        {
+            SelectedCustomGlossary = SelectedJobCustomGlossary;
+        }
+
+        CustomGlossaryName = string.IsNullOrWhiteSpace(CustomGlossaryName) ? SelectedJobCustomGlossary.Name : CustomGlossaryName.Trim();
+        var saved = await SaveCustomGlossaryDraftAsync();
+        GlossaryBuilderStatus = $"Saved glossary '{saved.Name}' before creating the job snapshot.";
+    }
+
+    private void RestoreCustomGlossaryEntrySelection(IReadOnlySet<string> selectedEntryIds)
+    {
+        if (selectedEntryIds.Count > 0)
+        {
+            foreach (var row in CustomGlossaryEntries)
+            {
+                row.IsSelected = selectedEntryIds.Contains(row.Id);
+            }
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task ImportCustomGlossaryAsync()
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        var path = _projectDialogService.ShowOpenGlossaryImportDialog();
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        try
+        {
+            var imported = await ReadCustomGlossaryImportAsync(path);
+            if (imported.Entries.Count == 0)
+            {
+                _projectDialogService.ShowInfo("The selected glossary file does not contain any entries.", "Import Glossary");
+                return;
+            }
+
+            var currentDraftEntries = CustomGlossaryEntries.Select(row => row.ToEntry()).ToArray();
+            var target = SelectedCustomGlossary?.Glossary ?? imported;
+            var targetName = SelectedCustomGlossary is not null
+                ? string.IsNullOrWhiteSpace(CustomGlossaryName) ? SelectedCustomGlossary.Name : CustomGlossaryName.Trim()
+                : string.IsNullOrWhiteSpace(imported.Name) ? Path.GetFileNameWithoutExtension(path) : imported.Name.Trim();
+            var baseEntries = SelectedCustomGlossary is not null ? currentDraftEntries : [];
+            var mergedEntries = MergeCustomGlossaryEntries(baseEntries.Concat(imported.Entries));
+            var saved = await _customGlossaryStore.SaveAsync(CurrentProject, target with
+            {
+                ProjectId = CurrentProject.Metadata.Id.ToString("N"),
+                Name = targetName,
+                Entries = mergedEntries
+            });
+
+            await LoadCustomGlossariesAsync(saved.Id);
+            GlossaryBuilderStatus = $"Imported {imported.Entries.Count:N0} glossary item(s) into '{saved.Name}'. Total: {saved.Entries.Count:N0}.";
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Import Glossary Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task ExportSelectedCustomGlossaryAsync()
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        var name = string.IsNullOrWhiteSpace(CustomGlossaryName)
+            ? SelectedCustomGlossary?.Name ?? "glossary"
+            : CustomGlossaryName.Trim();
+        var path = _projectDialogService.ShowSaveGlossaryExportDialog($"{SanitizeExportFileName(name)}.json");
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        try
+        {
+            var glossary = (SelectedCustomGlossary?.Glossary ?? new CustomGlossary()) with
+            {
+                ProjectId = CurrentProject.Metadata.Id.ToString("N"),
+                Name = name,
+                Entries = MergeCustomGlossaryEntries(CustomGlossaryEntries.Select(row => row.ToEntry()))
+            };
+
+            await WriteCustomGlossaryExportAsync(path, glossary);
+            GlossaryBuilderStatus = $"Exported glossary '{glossary.Name}' with {glossary.Entries.Count:N0} item(s).";
+        }
+        catch (Exception ex)
+        {
+            _projectDialogService.ShowError(ex.Message, "Export Glossary Failed");
         }
     }
 
@@ -2232,13 +2450,88 @@ public partial class MainWindowViewModel : ObservableObject
             return;
         }
 
+        var removedRows = selected
+            .Select(row => new { Row = row, Index = CustomGlossaryEntries.IndexOf(row) })
+            .OrderBy(item => item.Index)
+            .ToArray();
+
         foreach (var row in selected)
         {
             row.PropertyChanged -= OnCustomGlossaryEntryRowPropertyChanged;
             CustomGlossaryEntries.Remove(row);
         }
 
-        await SaveSelectedCustomGlossaryAsync();
+        try
+        {
+            SelectAllCustomGlossaryEntries = false;
+            RefreshCustomGlossaryLibraryView();
+            var saved = await SaveCustomGlossaryDraftAsync();
+            GlossaryBuilderStatus = $"Deleted {selected.Length:N0} row(s) from '{saved.Name}'.";
+        }
+        catch (Exception ex)
+        {
+            foreach (var item in removedRows)
+            {
+                item.Row.PropertyChanged += OnCustomGlossaryEntryRowPropertyChanged;
+                CustomGlossaryEntries.Insert(Math.Clamp(item.Index, 0, CustomGlossaryEntries.Count), item.Row);
+            }
+
+            RefreshCustomGlossaryLibraryView();
+            _projectDialogService.ShowError(ex.Message, "Delete Custom Glossary Rows Failed");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCurrentProject))]
+    private async Task NormalizeCustomGlossaryTagsAsync()
+    {
+        if (CurrentProject is null)
+        {
+            return;
+        }
+
+        var selected = CustomGlossaryEntries.Where(entry => entry.IsSelected).ToArray();
+        var targetRows = selected.Length > 0
+            ? selected
+            : FilteredCustomGlossaryEntries.ToArray();
+        if (targetRows.Length == 0)
+        {
+            _projectDialogService.ShowInfo("No visible glossary rows to normalize.", "Normalize Glossary Tags");
+            return;
+        }
+
+        var counters = new Dictionary<GlossaryEntryType, int>();
+        var previousTags = targetRows.ToDictionary(row => row.Id, row => row.Tag, StringComparer.Ordinal);
+        foreach (var row in CustomGlossaryEntries.Where(row => !targetRows.Contains(row)))
+        {
+            var type = row.Type;
+            counters[type] = Math.Max(counters.GetValueOrDefault(type), ExtractTagNumber(row.Tag));
+        }
+
+        foreach (var row in targetRows)
+        {
+            counters[row.Type] = counters.GetValueOrDefault(row.Type) + 1;
+            row.Tag = NormalizeCustomGlossaryTag(string.Empty, row.Type, counters[row.Type]);
+        }
+
+        RefreshCustomGlossaryLibraryView();
+        try
+        {
+            var saved = await SaveCustomGlossaryDraftAsync();
+            GlossaryBuilderStatus = $"Normalized tags for {targetRows.Length:N0} row(s) in '{saved.Name}'.";
+        }
+        catch (Exception ex)
+        {
+            foreach (var row in targetRows)
+            {
+                if (previousTags.TryGetValue(row.Id, out var tag))
+                {
+                    row.Tag = tag;
+                }
+            }
+
+            RefreshCustomGlossaryLibraryView();
+            _projectDialogService.ShowError(ex.Message, "Normalize Glossary Tags Failed");
+        }
     }
 
     [RelayCommand(CanExecute = nameof(HasCurrentProject))]
@@ -2535,6 +2828,7 @@ public partial class MainWindowViewModel : ObservableObject
             _allReviewChapters.AddRange(await _reviewService.LoadReviewQueueAsync(CurrentProject));
             RefreshReviewEditorChapterOptions();
             ApplyReviewQueueFilter();
+            await RefreshOpenReviewEditorAfterQueueLoadAsync();
         }
         catch (Exception ex)
         {
@@ -3316,7 +3610,16 @@ public partial class MainWindowViewModel : ObservableObject
                 ChapterTitleMode = MapEpubTitleMode(SelectedExportChapterTitleMode),
                 ChapterTitlePattern = ExportEpubChapterTitlePattern,
                 RemoveFirstLineWhenUsedAsTitle = ExportEpubRemoveFirstLineWhenUsedAsTitle,
-                IncludeEpub3Navigation = true
+                IncludeEpub3Navigation = true,
+                BodyMarginTopPercent = ExportEpubMarginTopPercent,
+                BodyMarginRightPercent = ExportEpubMarginRightPercent,
+                BodyMarginBottomPercent = ExportEpubMarginBottomPercent,
+                BodyMarginLeftPercent = ExportEpubMarginLeftPercent,
+                LineHeight = ExportEpubLineHeight,
+                ParagraphIndentEm = ExportEpubParagraphIndentEm,
+                ParagraphSpacingEm = ExportEpubParagraphSpacingEm,
+                ChapterTitleFontSizeEm = ExportEpubTitleFontSizeEm,
+                ChapterTitleBottomMarginEm = ExportEpubTitleBottomMarginEm
             });
 
             ExportResultText = $"Exported EPUB for {result.ChapterCount} chapter(s).{Environment.NewLine}{string.Join(Environment.NewLine, result.ExportedFiles)}";
@@ -3389,6 +3692,8 @@ public partial class MainWindowViewModel : ObservableObject
         JobChapterProgress.Clear();
         JobItems.Clear();
         JobItemStatus = "Select a job to inspect segment progress.";
+        JobGlossaryReportLines.Clear();
+        JobGlossaryReportStatus = "Select a job to inspect glossary snapshot and apply report.";
         DictionaryEntries.Clear();
         GlossarySuggestions.Clear();
         CustomGlossaries.Clear();
@@ -3456,6 +3761,7 @@ public partial class MainWindowViewModel : ObservableObject
                 return;
             }
 
+            await SaveSelectedCustomGlossaryForJobSnapshotAsync();
             var job = await _translationJobService.CreateTranslateJobAsync(CurrentProject, chapter.SourceFilePath, profile, promptProfile, CreateSegmentSettings(), CreateJobExecutionOptions());
             Jobs.Insert(0, new JobRowViewModel(job));
             NavigateTo("Jobs");
@@ -3513,6 +3819,7 @@ public partial class MainWindowViewModel : ObservableObject
             {
                 try
                 {
+                    await SaveSelectedCustomGlossaryForJobSnapshotAsync();
                     _ = await _translationJobService.CreateTranslateJobAsync(CurrentProject, includedChapterPaths, profile, promptProfile, CreateSegmentSettings(), CreateJobExecutionOptions());
                 }
                 catch (Exception ex)
@@ -3676,6 +3983,8 @@ public partial class MainWindowViewModel : ObservableObject
                     JobChapterProgress.Clear();
                     JobItems.Clear();
                     JobItemStatus = "Select a job to inspect segment progress.";
+                    JobGlossaryReportLines.Clear();
+                    JobGlossaryReportStatus = "Select a job to inspect glossary snapshot and apply report.";
                 }
             }
             _projectDialogService.ShowInfo("Deleted the translation job and its generated segment output.", "Delete Job");
@@ -4662,6 +4971,8 @@ public partial class MainWindowViewModel : ObservableObject
             JobItems.Clear();
             JobChapterProgress.Clear();
             JobItemStatus = "No translation jobs yet.";
+            JobGlossaryReportLines.Clear();
+            JobGlossaryReportStatus = "No translation jobs yet.";
         }
     }
 
@@ -4671,7 +4982,9 @@ public partial class MainWindowViewModel : ObservableObject
         {
             JobItems.Clear();
             JobChapterProgress.Clear();
+            JobGlossaryReportLines.Clear();
             JobItemStatus = "Select a job to inspect segment progress.";
+            JobGlossaryReportStatus = "Select a job to inspect glossary snapshot and apply report.";
             return;
         }
 
@@ -4682,7 +4995,9 @@ public partial class MainWindowViewModel : ObservableObject
             {
                 JobItems.Clear();
                 JobChapterProgress.Clear();
+                JobGlossaryReportLines.Clear();
                 JobItemStatus = "Selected job was not found.";
+                JobGlossaryReportStatus = "Selected job was not found.";
                 return;
             }
 
@@ -4715,6 +5030,86 @@ public partial class MainWindowViewModel : ObservableObject
         JobItemStatus = job.Items.Count == 0
             ? "This job has no segment items yet. Run it once to generate job-owned segment plans."
             : $"{job.CompletedSegments}/{job.TotalSegments} segment(s) completed, {job.FailedSegments} failed.";
+
+        LoadJobGlossaryReport(job);
+    }
+
+    private void LoadJobGlossaryReport(AITranslateStudio.Core.Jobs.TranslationJob job)
+    {
+        JobGlossaryReportLines.Clear();
+        if (CurrentProject is null)
+        {
+            JobGlossaryReportStatus = "Open a project to inspect glossary reports.";
+            return;
+        }
+
+        var snapshotText = string.IsNullOrWhiteSpace(job.GlossarySnapshotName)
+            ? "No glossary snapshot"
+            : $"Snapshot: {job.GlossarySnapshotName} ({job.GlossarySnapshotEntryCount:N0} entries)";
+        var reportPath = GetJobGlossaryApplyReportPath(CurrentProject, job.Id);
+        if (!File.Exists(reportPath))
+        {
+            JobGlossaryReportStatus = $"{snapshotText}. No apply report yet.";
+            return;
+        }
+
+        try
+        {
+            var applied = 0;
+            var skipped = 0;
+            var missing = 0;
+            var unrestored = 0;
+            var recentReports = new Queue<GlossaryApplyReport>();
+            foreach (var line in File.ReadLines(reportPath, Encoding.UTF8).Where(line => !string.IsNullOrWhiteSpace(line)))
+            {
+                var report = JsonSerializer.Deserialize<GlossaryApplyReport>(line, GlossaryJsonOptions);
+                if (report is null)
+                {
+                    continue;
+                }
+
+                applied += report.AppliedCount;
+                skipped += report.SkippedOverlapCount;
+                missing += report.MissingTargetTexts.Count;
+                unrestored += report.UnrestoredTokens.Count;
+                recentReports.Enqueue(report);
+                while (recentReports.Count > 40)
+                {
+                    recentReports.Dequeue();
+                }
+            }
+
+            JobGlossaryReportStatus = $"{snapshotText}. Applied {applied:N0}, skipped overlaps {skipped:N0}, missing targets {missing:N0}, unrestored tokens {unrestored:N0}.";
+
+            foreach (var report in recentReports.OrderBy(report => report.CreatedAtUtc))
+            {
+                var sourceName = Path.GetFileName(report.ChapterSourceFilePath);
+                JobGlossaryReportLines.Add($"{sourceName} seg {report.SegmentIndex:0000}: applied {report.AppliedCount}, skipped {report.SkippedOverlapCount}");
+                foreach (var match in report.Matches.Take(6))
+                {
+                    JobGlossaryReportLines.Add($"  {match.RawText} -> {match.Token}");
+                }
+
+                foreach (var match in report.SkippedOverlaps.Take(3))
+                {
+                    JobGlossaryReportLines.Add($"  skipped overlap: {match.RawText}");
+                }
+
+                foreach (var target in report.MissingTargetTexts.Take(4))
+                {
+                    JobGlossaryReportLines.Add($"  missing target: {target}");
+                }
+
+                foreach (var token in report.UnrestoredTokens.Take(4))
+                {
+                    JobGlossaryReportLines.Add($"  unrestored token: {token}");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            JobGlossaryReportStatus = $"Could not read glossary apply report: {ex.Message}";
+        }
     }
 
     private async Task LoadDictionaryEntriesAsync()
@@ -4819,6 +5214,52 @@ public partial class MainWindowViewModel : ObservableObject
 
         ApplyReviewQueueFilter();
         RefreshReviewEditorChapterOptions();
+    }
+
+    private async Task RefreshOpenReviewEditorAfterQueueLoadAsync()
+    {
+        if (CurrentProject is null || _openReviewChapter is null)
+        {
+            return;
+        }
+
+        var refreshed = _allReviewChapters.FirstOrDefault(chapter => chapter.ChapterNumber == _openReviewChapter.ChapterNumber);
+        if (refreshed is null)
+        {
+            ClearOpenReviewEditor();
+            return;
+        }
+
+        if (refreshed.UpdatedAtUtc <= _openReviewChapter.UpdatedAtUtc)
+        {
+            return;
+        }
+
+        var canReloadMachineDraft =
+            _openReviewChapter.Status == ReviewChapterStatus.Translated
+            && refreshed.Status == ReviewChapterStatus.Translated
+            && !ReviewEditorIsReadOnly;
+
+        _openReviewChapter = refreshed;
+        ReviewEditorTitle = $"{refreshed.ChapterNumber:0000} - {refreshed.Title}";
+        ReviewEditorIsReadOnly = refreshed.IsApprovedLocked;
+
+        if (!canReloadMachineDraft)
+        {
+            RefreshReviewEditorChapterOptions();
+            return;
+        }
+
+        CancelReviewAutosaveDebounce();
+        var text = await _reviewService.LoadDraftTextAsync(CurrentProject, refreshed.ChapterNumber);
+        _suppressReviewAutosave = true;
+        ReviewEditorText = text;
+        _suppressReviewAutosave = false;
+        ReviewAutosaveStatus = "Updated from latest job output";
+        await LoadReviewVersionsAsync(refreshed.ChapterNumber);
+        await LoadReviewPatchesAsync(refreshed.ChapterNumber);
+        RefreshReviewEditorChapterOptions();
+        SyncSelectedReviewEditorChapter(refreshed.ChapterNumber);
     }
 
     private void RemoveReviewChapterFromUi(int chapterNumber)
@@ -5330,17 +5771,21 @@ public partial class MainWindowViewModel : ObservableObject
 
         foreach (var entry in glossary.Entries.OrderBy(entry => entry.RawText, StringComparer.Ordinal))
         {
-            AddCustomGlossaryEntryRow(entry);
+            AddCustomGlossaryEntryRow(entry, refreshView: false);
         }
 
-        NotifyCustomGlossaryStatsChanged();
+        RefreshCustomGlossaryLibraryView();
     }
 
-    private void AddCustomGlossaryEntryRow(CustomGlossaryEntry entry)
+    private void AddCustomGlossaryEntryRow(CustomGlossaryEntry entry, bool refreshView = true)
     {
         var row = new CustomGlossaryEntryRowViewModel(entry);
         row.PropertyChanged += OnCustomGlossaryEntryRowPropertyChanged;
         CustomGlossaryEntries.Add(row);
+        if (refreshView)
+        {
+            RefreshCustomGlossaryLibraryView();
+        }
     }
 
     private void ClearCustomGlossaryEntryRows()
@@ -5351,19 +5796,280 @@ public partial class MainWindowViewModel : ObservableObject
         }
 
         CustomGlossaryEntries.Clear();
+        FilteredCustomGlossaryEntries.Clear();
     }
 
     private void OnCustomGlossaryEntryRowPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (string.Equals(e.PropertyName, nameof(CustomGlossaryEntryRowViewModel.RawText), StringComparison.Ordinal))
+        if (string.Equals(e.PropertyName, nameof(CustomGlossaryEntryRowViewModel.RawText), StringComparison.Ordinal)
+            || string.Equals(e.PropertyName, nameof(CustomGlossaryEntryRowViewModel.TargetText), StringComparison.Ordinal)
+            || string.Equals(e.PropertyName, nameof(CustomGlossaryEntryRowViewModel.Tag), StringComparison.Ordinal)
+            || string.Equals(e.PropertyName, nameof(CustomGlossaryEntryRowViewModel.Type), StringComparison.Ordinal)
+            || string.Equals(e.PropertyName, nameof(CustomGlossaryEntryRowViewModel.Strategy), StringComparison.Ordinal))
         {
-            NotifyCustomGlossaryStatsChanged();
+            RefreshCustomGlossaryLibraryView();
         }
     }
 
     private void NotifyCustomGlossaryStatsChanged()
     {
         OnPropertyChanged(nameof(CustomGlossaryStatsText));
+    }
+
+    private void RefreshCustomGlossaryLibraryView()
+    {
+        UpdateCustomGlossaryEntryStatuses();
+        FilteredCustomGlossaryEntries.Clear();
+        foreach (var row in CustomGlossaryEntries.Where(IsCustomGlossaryEntryVisible))
+        {
+            FilteredCustomGlossaryEntries.Add(row);
+        }
+
+        NotifyCustomGlossaryStatsChanged();
+    }
+
+    private void UpdateCustomGlossaryEntryStatuses()
+    {
+        var rawCounts = CustomGlossaryEntries
+            .Select(row => row.RawText.Trim())
+            .Where(raw => !string.IsNullOrWhiteSpace(raw))
+            .GroupBy(raw => raw, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+
+        var tagCounts = CustomGlossaryEntries
+            .Select(row => row.Tag.Trim())
+            .Where(tag => !string.IsNullOrWhiteSpace(tag))
+            .GroupBy(tag => tag, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.OrdinalIgnoreCase);
+
+        foreach (var row in CustomGlossaryEntries)
+        {
+            var raw = row.RawText.Trim();
+            var tag = row.Tag.Trim();
+            var issues = new List<string>();
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                issues.Add("Missing raw");
+            }
+            else if (rawCounts.TryGetValue(raw, out var rawCount) && rawCount > 1)
+            {
+                issues.Add("Duplicate raw");
+            }
+
+            if (string.IsNullOrWhiteSpace(row.TargetText))
+            {
+                issues.Add("Missing target");
+            }
+
+            if (string.IsNullOrWhiteSpace(tag))
+            {
+                issues.Add("Missing tag");
+            }
+            else if (tagCounts.TryGetValue(tag, out var tagCount) && tagCount > 1)
+            {
+                issues.Add("Duplicate tag");
+            }
+
+            row.SetLibraryStatus(issues.Count == 0 ? "Ready" : string.Join(", ", issues), issues.Count > 0);
+        }
+    }
+
+    private bool IsCustomGlossaryEntryVisible(CustomGlossaryEntryRowViewModel row)
+    {
+        var searchText = CustomGlossarySearchText.Trim();
+        if (!string.IsNullOrWhiteSpace(searchText)
+            && !ContainsIgnoreCase(row.RawText, searchText)
+            && !ContainsIgnoreCase(row.TargetText, searchText)
+            && !ContainsIgnoreCase(row.Tag, searchText)
+            && !ContainsIgnoreCase(row.Note ?? string.Empty, searchText)
+            && !ContainsIgnoreCase(row.TypeText, searchText)
+            && !ContainsIgnoreCase(row.StrategyText, searchText))
+        {
+            return false;
+        }
+
+        return CustomGlossaryFilter switch
+        {
+            "Warnings" => row.HasLibraryWarning,
+            "Duplicates" => row.LibraryStatus.Contains("Duplicate", StringComparison.OrdinalIgnoreCase),
+            "Missing target" => string.IsNullOrWhiteSpace(row.TargetText),
+            "Missing tag" => string.IsNullOrWhiteSpace(row.Tag),
+            _ => true
+        };
+    }
+
+    private static bool ContainsIgnoreCase(string text, string value)
+    {
+        return text.Contains(value, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static int ExtractTagNumber(string tag)
+    {
+        var digits = new string(tag.Reverse().TakeWhile(char.IsDigit).Reverse().ToArray());
+        return int.TryParse(digits, out var value) ? value : 0;
+    }
+
+    private static async Task<CustomGlossary> ReadCustomGlossaryImportAsync(string path)
+    {
+        var extension = Path.GetExtension(path);
+        if (string.Equals(extension, ".json", StringComparison.OrdinalIgnoreCase))
+        {
+            var json = await File.ReadAllTextAsync(path, Encoding.UTF8);
+            var glossary = JsonSerializer.Deserialize<CustomGlossary>(json, GlossaryJsonOptions);
+            if (glossary is not null && glossary.Entries.Count > 0)
+            {
+                return glossary;
+            }
+
+            var entries = JsonSerializer.Deserialize<List<CustomGlossaryEntry>>(json, GlossaryJsonOptions) ?? [];
+            return new CustomGlossary
+            {
+                Name = Path.GetFileNameWithoutExtension(path),
+                Entries = entries
+            };
+        }
+
+        var lines = await File.ReadAllLinesAsync(path, Encoding.UTF8);
+        var entriesFromTsv = new List<CustomGlossaryEntry>();
+        foreach (var line in lines.Skip(HasGlossaryTsvHeader(lines) ? 1 : 0))
+        {
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                continue;
+            }
+
+            var columns = SplitTsvLine(line);
+            if (columns.Length == 0 || string.IsNullOrWhiteSpace(columns[0]))
+            {
+                continue;
+            }
+
+            entriesFromTsv.Add(new CustomGlossaryEntry
+            {
+                RawText = columns.ElementAtOrDefault(0)?.Trim() ?? string.Empty,
+                TargetText = columns.ElementAtOrDefault(1)?.Trim() ?? string.Empty,
+                Tag = columns.ElementAtOrDefault(2)?.Trim() ?? string.Empty,
+                Type = ParseEnum(columns.ElementAtOrDefault(3) ?? string.Empty, GlossaryEntryType.Unknown),
+                Strategy = ParseEnum(columns.ElementAtOrDefault(4) ?? string.Empty, GlossaryStrategy.ReplaceBeforeTranslate),
+                Enabled = !bool.TryParse(columns.ElementAtOrDefault(5), out var enabled) || enabled,
+                Priority = int.TryParse(columns.ElementAtOrDefault(6), out var priority) ? Math.Max(0, priority) : 0,
+                OccurrenceCount = int.TryParse(columns.ElementAtOrDefault(7), out var occurrences) ? Math.Max(0, occurrences) : 0,
+                Note = string.IsNullOrWhiteSpace(columns.ElementAtOrDefault(8)) ? null : columns[8].Trim(),
+                SampleContexts = (columns.ElementAtOrDefault(9) ?? string.Empty)
+                    .Split(" || ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            });
+        }
+
+        return new CustomGlossary
+        {
+            Name = Path.GetFileNameWithoutExtension(path),
+            Entries = entriesFromTsv
+        };
+    }
+
+    private static async Task WriteCustomGlossaryExportAsync(string path, CustomGlossary glossary)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        if (string.Equals(Path.GetExtension(path), ".tsv", StringComparison.OrdinalIgnoreCase))
+        {
+            var builder = new StringBuilder();
+            builder.AppendLine("rawText\ttargetText\ttag\ttype\tstrategy\tenabled\tpriority\toccurrenceCount\tnote\tsampleContexts");
+            foreach (var entry in glossary.Entries)
+            {
+                builder.AppendLine(string.Join('\t',
+                [
+                    EscapeTsvCell(entry.RawText),
+                    EscapeTsvCell(entry.TargetText),
+                    EscapeTsvCell(entry.Tag),
+                    entry.Type.ToString(),
+                    entry.Strategy.ToString(),
+                    entry.Enabled.ToString(),
+                    entry.Priority.ToString(),
+                    entry.OccurrenceCount.ToString(),
+                    EscapeTsvCell(entry.Note ?? string.Empty),
+                    EscapeTsvCell(string.Join(" || ", entry.SampleContexts))
+                ]));
+            }
+
+            await File.WriteAllTextAsync(path, builder.ToString(), new UTF8Encoding(false));
+            return;
+        }
+
+        var json = JsonSerializer.Serialize(glossary, GlossaryJsonOptions);
+        await File.WriteAllTextAsync(path, json, new UTF8Encoding(false));
+    }
+
+    private static bool HasGlossaryTsvHeader(IReadOnlyList<string> lines)
+    {
+        if (lines.Count == 0)
+        {
+            return false;
+        }
+
+        var firstColumn = SplitTsvLine(lines[0]).FirstOrDefault() ?? string.Empty;
+        return string.Equals(firstColumn, "rawText", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(firstColumn, "source", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(firstColumn, "sourceText", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string[] SplitTsvLine(string line)
+    {
+        var values = new List<string>();
+        var builder = new StringBuilder();
+        var escaping = false;
+        foreach (var character in line)
+        {
+            if (escaping)
+            {
+                builder.Append(character switch
+                {
+                    't' => '\t',
+                    'n' => '\n',
+                    'r' => '\r',
+                    '\\' => '\\',
+                    _ => character
+                });
+                escaping = false;
+                continue;
+            }
+
+            if (character == '\\')
+            {
+                escaping = true;
+                continue;
+            }
+
+            if (character == '\t')
+            {
+                values.Add(builder.ToString());
+                builder.Clear();
+                continue;
+            }
+
+            builder.Append(character);
+        }
+
+        if (escaping)
+        {
+            builder.Append('\\');
+        }
+
+        values.Add(builder.ToString());
+        return values.ToArray();
+    }
+
+    private static string EscapeTsvCell(string value)
+    {
+        return value
+            .Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("\t", "\\t", StringComparison.Ordinal)
+            .Replace("\r", "\\r", StringComparison.Ordinal)
+            .Replace("\n", "\\n", StringComparison.Ordinal);
+    }
+
+    private static string GetJobGlossaryApplyReportPath(ProjectWorkspace workspace, Guid jobId)
+    {
+        return Path.Combine(workspace.RootPath, "work", "jobs", jobId.ToString("N"), "glossary-apply-report.jsonl");
     }
 
     private static IReadOnlyList<CustomGlossaryEntry> MergeCustomGlossaryEntries(IEnumerable<CustomGlossaryEntry> entries)

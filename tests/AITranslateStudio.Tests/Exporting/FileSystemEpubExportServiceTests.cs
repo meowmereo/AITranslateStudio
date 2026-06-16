@@ -38,8 +38,17 @@ public sealed class FileSystemEpubExportServiceTests
             package.Should().Contain("properties=\"nav\"");
             package.Should().Contain("property=\"dcterms:modified\"");
             ReadEntry(archive, "OEBPS/nav.xhtml").Should().Contain("chapter-0001.xhtml");
-            ReadEntry(archive, "OEBPS/Text/chapter-0001.xhtml").Should().Contain("<h1>Chapter One</h1>");
-            ReadEntry(archive, "OEBPS/Text/chapter-0001.xhtml").Should().Contain("<p>First paragraph.</p>");
+            var css = ReadEntry(archive, "OEBPS/styles/book.css");
+            css.Should().Contain("padding: 5% 5% 5% 5%;");
+            css.Should().Contain("line-height: 1.65;");
+            css.Should().Contain("text-indent: 1.5em;");
+            css.Should().Contain("p + p");
+            var chapterXhtml = ReadEntry(archive, "OEBPS/Text/chapter-0001.xhtml");
+            chapterXhtml.Should().Contain("xmlns:epub=\"http://www.idpf.org/2007/ops\"");
+            chapterXhtml.Should().Contain("lang=\"vi-VN\"");
+            chapterXhtml.Should().Contain("<section epub:type=\"chapter\" class=\"chapter\">");
+            chapterXhtml.Should().Contain("<h1>Chapter One</h1>");
+            chapterXhtml.Should().Contain("<p>First paragraph.</p>");
         }
         finally
         {
@@ -134,6 +143,45 @@ public sealed class FileSystemEpubExportServiceTests
             package.Should().Contain("""property="role" scheme="marc:relators">aut</meta>""");
             package.Should().Contain("<dc:language>vi</dc:language>");
             ReadEntry(archive, "OEBPS/nav.xhtml").Should().Contain("Chuong 7: Ten that");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ExportAsync_Should_ApplyCustomLayoutOptionsToCss()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var chapter = await CreateChapterAsync(root, 1, "Chapter One", "Text.", ReviewChapterStatus.Approved);
+            var service = new FileSystemEpubExportService(new FakeReviewService([chapter]));
+
+            var result = await service.ExportAsync(workspace, new EpubExportOptions
+            {
+                BodyMarginTopPercent = 4,
+                BodyMarginRightPercent = 6,
+                BodyMarginBottomPercent = 7,
+                BodyMarginLeftPercent = 8,
+                LineHeight = 1.8,
+                ParagraphIndentEm = 2,
+                ParagraphSpacingEm = 0.5,
+                ChapterTitleFontSizeEm = 1.6,
+                ChapterTitleBottomMarginEm = 2.2
+            });
+
+            using var archive = ZipFile.OpenRead(result.ExportedFiles[0]);
+            var css = ReadEntry(archive, "OEBPS/styles/book.css");
+            css.Should().Contain("padding: 4% 6% 7% 8%;");
+            css.Should().Contain("line-height: 1.8;");
+            css.Should().Contain("text-indent: 2em;");
+            css.Should().Contain("margin-top: 0.5em;");
+            css.Should().Contain("font-size: 1.6em;");
+            css.Should().Contain("margin: 0 0 2.2em 0;");
         }
         finally
         {

@@ -29,17 +29,20 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
     private readonly ISegmentService _segmentService;
     private readonly ITranslationPipeline _translationPipeline;
     private readonly ICustomGlossaryStore _customGlossaryStore;
+    private readonly IGlossaryApplyService _glossaryApplyService;
     private readonly IJobDebugLogSink _debugLog;
 
     public FileSystemTranslationJobService(
         ISegmentService segmentService,
         ITranslationPipeline translationPipeline,
         ICustomGlossaryStore customGlossaryStore,
+        IGlossaryApplyService? glossaryApplyService = null,
         IJobDebugLogSink? debugLog = null)
     {
         _segmentService = segmentService;
         _translationPipeline = translationPipeline;
         _customGlossaryStore = customGlossaryStore;
+        _glossaryApplyService = glossaryApplyService ?? new GlossaryApplyService();
         _debugLog = debugLog ?? new JobDebugLogSink();
     }
 
@@ -100,6 +103,7 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
             }));
         }
 
+        var normalizedExecutionOptions = NormalizeExecutionOptions(executionOptions);
         var job = new TranslationJob
         {
             JobType = TranslationJobType.Translate,
@@ -108,7 +112,7 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
             ChapterSourceFilePaths = distinctChapterPaths,
             ProviderProfile = providerProfile,
             PromptProfile = promptProfile,
-            ExecutionOptions = NormalizeExecutionOptions(executionOptions),
+            ExecutionOptions = normalizedExecutionOptions,
             SegmentTargetTokens = segmentSettings.TargetTokens,
             SegmentMaximumTokens = segmentSettings.MaximumTokens,
             SegmentIncludeOverlapContext = segmentSettings.IncludeOverlapContext,
@@ -116,6 +120,7 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
             Items = items
         };
 
+        job = await CreateGlossarySnapshotAsync(workspace, job, normalizedExecutionOptions, cancellationToken).ConfigureAwait(false);
         await SaveJobAsync(workspace, job, cancellationToken).ConfigureAwait(false);
         return job;
     }
@@ -175,7 +180,13 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
     {
         var job = await RequireJobAsync(workspace, jobId, cancellationToken).ConfigureAwait(false);
 
-        if (job.Status is TranslationJobStatus.Completed or TranslationJobStatus.Cancelled)
+        if (job.Status == TranslationJobStatus.Completed && job.Items.All(HasCompletedOutput))
+        {
+            await WriteDebugAsync(job.Id, "job", $"Run skipped because job is {job.Status}.", null, cancellationToken).ConfigureAwait(false);
+            return job;
+        }
+
+        if (job.Status == TranslationJobStatus.Cancelled)
         {
             await WriteDebugAsync(job.Id, "job", $"Run skipped because job is {job.Status}.", null, cancellationToken).ConfigureAwait(false);
             return job;
@@ -207,10 +218,23 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
 
             var currentItem = job.Items.First(existing => existing.Id == item.Id);
 
-            if (currentItem.Status == TranslationJobItemStatus.Completed)
+            if (currentItem.Status == TranslationJobItemStatus.Completed && HasCompletedOutput(currentItem))
             {
                 await WriteDebugAsync(job.Id, "segment", $"Skipped completed segment {currentItem.SegmentIndex:0000}.", Path.GetFileName(ResolveItemChapterPath(job, currentItem)), cancellationToken).ConfigureAwait(false);
                 continue;
+            }
+
+            if (currentItem.Status == TranslationJobItemStatus.Completed)
+            {
+                currentItem = currentItem with
+                {
+                    Status = TranslationJobItemStatus.Pending,
+                    OutputPath = null,
+                    ErrorMessage = "Completed segment output was missing and will be regenerated."
+                };
+                job = ReplaceItem(job, currentItem) with { UpdatedAtUtc = DateTimeOffset.UtcNow };
+                await AppendJobLogAsync(workspace, job.Id, $"Segment {currentItem.SegmentIndex:0000} output was missing; regenerating.", cancellationToken).ConfigureAwait(false);
+                await SaveJobAsync(workspace, job, cancellationToken).ConfigureAwait(false);
             }
 
             var wait = await rateLimiter.WaitAsync(EstimateTokens(currentItem.SourceText), cancellationToken).ConfigureAwait(false);
@@ -361,6 +385,12 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
             Directory.Delete(outputRoot, recursive: true);
         }
 
+        var jobWorkRoot = GetJobWorkRoot(workspace, jobId);
+        if (Directory.Exists(jobWorkRoot))
+        {
+            Directory.Delete(jobWorkRoot, recursive: true);
+        }
+
         File.Delete(GetJobPath(workspace, jobId));
     }
 
@@ -386,12 +416,23 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
                 using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeoutCts.CancelAfter(TimeSpan.FromSeconds(executionOptions.TimeoutSeconds));
 
-                var glossary = await LoadPreTranslationGlossaryAsync(workspace, executionOptions, timeoutCts.Token).ConfigureAwait(false);
-                var preTranslated = ApplyPreTranslationGlossary(item.SourceText, glossary, executionOptions);
+                var glossary = await LoadPreTranslationGlossaryAsync(workspace, job, executionOptions, timeoutCts.Token).ConfigureAwait(false);
+                var glossaryApplyOptions = CreateGlossaryApplyOptions(executionOptions);
+                var preTranslated = _glossaryApplyService.Apply(item.SourceText, glossary, glossaryApplyOptions);
+                if (preTranslated.Matches.Count > 0 || preTranslated.SkippedOverlaps.Count > 0)
+                {
+                    await WriteDebugAsync(
+                        job.Id,
+                        "glossary",
+                        $"Segment {item.SegmentIndex:0000} glossary applied {preTranslated.Matches.Count:N0} match(es), skipped {preTranslated.SkippedOverlaps.Count:N0} overlap(s).",
+                        BuildGlossaryDebugDetail(preTranslated),
+                        cancellationToken).ConfigureAwait(false);
+                }
+
                 var result = await _translationPipeline.TranslateSegmentAsync(new TranslationPipelineRequest
                 {
                     Workspace = workspace,
-                    SourceText = preTranslated.Text,
+                    SourceText = preTranslated.AppliedText,
                     ProviderProfile = job.ProviderProfile,
                     PromptProfile = job.PromptProfile,
                     JobId = job.Id,
@@ -400,13 +441,18 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
                     ProviderAttemptLimit = 1
                 }, timeoutCts.Token).ConfigureAwait(false);
 
-                var translatedText = RestorePreTranslationGlossary(result.TranslatedText, preTranslated, executionOptions);
+                var translatedText = _glossaryApplyService.Restore(result.TranslatedText, preTranslated, glossaryApplyOptions);
                 if (string.IsNullOrWhiteSpace(translatedText))
                 {
                     throw new InvalidOperationException("Translation pipeline returned empty translated text.");
                 }
 
                 var outputPath = await WriteSegmentOutputAsync(workspace, job, item, translatedText, cancellationToken).ConfigureAwait(false);
+                if (preTranslated.Matches.Count > 0 || preTranslated.SkippedOverlaps.Count > 0)
+                {
+                    await AppendGlossaryApplyReportAsync(workspace, job, item, glossary, preTranslated, translatedText, glossaryApplyOptions, cancellationToken).ConfigureAwait(false);
+                }
+
                 await WriteDebugAsync(job.Id, "response", $"Segment {item.SegmentIndex:0000} translated.", $"Output={outputPath}{Environment.NewLine}{TrimForDebug(translatedText)}", cancellationToken).ConfigureAwait(false);
                 var completedItem = runningItem with
                 {
@@ -477,6 +523,11 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
         return job.Items.Select(item => item.Status == TranslationJobItemStatus.Failed
             ? item with { Status = TranslationJobItemStatus.Pending, ErrorMessage = null }
             : item);
+    }
+
+    private static bool HasCompletedOutput(TranslationJobItem item)
+    {
+        return !string.IsNullOrWhiteSpace(item.OutputPath) && File.Exists(item.OutputPath);
     }
 
     private static TranslationJob ReplaceItem(TranslationJob job, TranslationJobItem item)
@@ -663,7 +714,61 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
         };
     }
 
-    private async Task<CustomGlossary?> LoadPreTranslationGlossaryAsync(ProjectWorkspace workspace, JobExecutionOptions options, CancellationToken cancellationToken)
+    private async Task<TranslationJob> CreateGlossarySnapshotAsync(ProjectWorkspace workspace, TranslationJob job, JobExecutionOptions options, CancellationToken cancellationToken)
+    {
+        var glossary = await LoadLivePreTranslationGlossaryAsync(workspace, options, cancellationToken).ConfigureAwait(false);
+        if (glossary is null)
+        {
+            return job;
+        }
+
+        var snapshot = glossary with
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            ProjectId = workspace.Metadata.Id.ToString("N"),
+            Name = string.IsNullOrWhiteSpace(options.PreTranslationGlossaryName) ? glossary.Name : options.PreTranslationGlossaryName.Trim(),
+            CreatedAtUtc = DateTimeOffset.UtcNow,
+            UpdatedAtUtc = DateTimeOffset.UtcNow
+        };
+        var snapshotPath = GetGlossarySnapshotPath(workspace, job.Id);
+        Directory.CreateDirectory(Path.GetDirectoryName(snapshotPath)!);
+        await File.WriteAllTextAsync(snapshotPath, JsonConvert.SerializeObject(snapshot, JsonSettings), new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
+
+        return job with
+        {
+            GlossarySnapshotPath = snapshotPath,
+            GlossarySnapshotId = snapshot.Id,
+            GlossarySnapshotName = snapshot.Name,
+            GlossarySnapshotEntryCount = snapshot.Entries.Count
+        };
+    }
+
+    private async Task<CustomGlossary?> LoadPreTranslationGlossaryAsync(ProjectWorkspace workspace, TranslationJob job, JobExecutionOptions options, CancellationToken cancellationToken)
+    {
+        if (!options.EnablePreTranslationGlossary)
+        {
+            return null;
+        }
+
+        var defaultSnapshotPath = GetGlossarySnapshotPath(workspace, job.Id);
+        if (File.Exists(defaultSnapshotPath))
+        {
+            var json = await File.ReadAllTextAsync(defaultSnapshotPath, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+            return JsonConvert.DeserializeObject<CustomGlossary>(json, JsonSettings);
+        }
+
+        if (!string.IsNullOrWhiteSpace(job.GlossarySnapshotPath)
+            && IsPathInsideWorkspace(workspace, job.GlossarySnapshotPath)
+            && File.Exists(job.GlossarySnapshotPath))
+        {
+            var json = await File.ReadAllTextAsync(job.GlossarySnapshotPath, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+            return JsonConvert.DeserializeObject<CustomGlossary>(json, JsonSettings);
+        }
+
+        return await LoadLivePreTranslationGlossaryAsync(workspace, options, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<CustomGlossary?> LoadLivePreTranslationGlossaryAsync(ProjectWorkspace workspace, JobExecutionOptions options, CancellationToken cancellationToken)
     {
         if (!options.EnablePreTranslationGlossary || string.IsNullOrWhiteSpace(options.PreTranslationGlossaryId))
         {
@@ -692,68 +797,61 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
         };
     }
 
-    private static PreTranslatedSegment ApplyPreTranslationGlossary(string sourceText, CustomGlossary? glossary, JobExecutionOptions options)
+    private static async Task AppendGlossaryApplyReportAsync(ProjectWorkspace workspace, TranslationJob job, TranslationJobItem item, CustomGlossary? glossary, GlossaryApplyResult result, string translatedText, GlossaryApplyOptions options, CancellationToken cancellationToken)
     {
-        if (glossary is null || glossary.Entries.Count == 0)
+        var shouldValidateRestoredTargets = options.ReplaceRawWithTags && options.RestoreTagsAfterTranslation;
+        var report = new GlossaryApplyReport
         {
-            return new PreTranslatedSegment(sourceText, []);
-        }
-
-        var text = sourceText;
-        var replacements = new List<GlossaryReplacement>();
-        foreach (var entry in glossary.Entries
-            .Where(entry => !string.IsNullOrWhiteSpace(entry.RawText))
-            .OrderByDescending(entry => entry.RawText.Length)
-            .ThenBy(entry => entry.RawText, StringComparer.Ordinal))
-        {
-            var replacementText = options.ReplaceGlossaryRawWithTags
-                ? $"<{NormalizePlaceholderTag(entry.Tag)}>"
-                : entry.TargetText;
-            if (string.IsNullOrWhiteSpace(replacementText))
-            {
-                continue;
-            }
-
-            var replaced = ReplaceOrdinal(text, entry.RawText, replacementText);
-            if (string.Equals(replaced, text, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            text = replaced;
-            replacements.Add(new GlossaryReplacement(replacementText, string.IsNullOrWhiteSpace(entry.TargetText) ? entry.RawText : entry.TargetText));
-        }
-
-        return new PreTranslatedSegment(text, replacements);
+            JobId = job.Id,
+            JobItemId = item.Id,
+            ChapterSourceFilePath = ResolveItemChapterPath(job, item),
+            SegmentIndex = item.SegmentIndex,
+            GlossaryId = job.GlossarySnapshotId ?? glossary?.Id,
+            GlossaryName = job.GlossarySnapshotName ?? glossary?.Name,
+            AppliedCount = result.Matches.Count,
+            SkippedOverlapCount = result.SkippedOverlaps.Count,
+            MissingTargetTexts = shouldValidateRestoredTargets ? FindMissingGlossaryTargets(result, translatedText) : [],
+            UnrestoredTokens = shouldValidateRestoredTargets ? FindUnrestoredGlossaryTokens(result, translatedText) : [],
+            Matches = result.Matches,
+            SkippedOverlaps = result.SkippedOverlaps
+        };
+        var reportPath = GetGlossaryApplyReportPath(workspace, job.Id);
+        Directory.CreateDirectory(Path.GetDirectoryName(reportPath)!);
+        await File.AppendAllTextAsync(reportPath, JsonConvert.SerializeObject(report, Formatting.None, JsonSettings) + Environment.NewLine, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
     }
 
-    private static string RestorePreTranslationGlossary(string translatedText, PreTranslatedSegment segment, JobExecutionOptions options)
+    private static IReadOnlyList<string> FindMissingGlossaryTargets(GlossaryApplyResult result, string translatedText)
     {
-        if (!options.ReplaceGlossaryRawWithTags || !options.RestoreGlossaryTagsAfterTranslation || segment.Replacements.Count == 0)
-        {
-            return translatedText;
-        }
-
-        var restored = translatedText;
-        foreach (var replacement in segment.Replacements.DistinctBy(replacement => replacement.Token))
-        {
-            restored = ReplaceOrdinal(restored, replacement.Token, replacement.TargetText);
-        }
-
-        return restored;
+        return result.Matches
+            .Select(match => match.TargetText)
+            .Where(target => !string.IsNullOrWhiteSpace(target))
+            .Distinct(StringComparer.Ordinal)
+            .Where(target => !translatedText.Contains(target, StringComparison.Ordinal))
+            .ToArray();
     }
 
-    private static string ReplaceOrdinal(string text, string oldValue, string newValue)
+    private static IReadOnlyList<string> FindUnrestoredGlossaryTokens(GlossaryApplyResult result, string translatedText)
     {
-        return string.IsNullOrEmpty(oldValue)
-            ? text
-            : text.Replace(oldValue, newValue, StringComparison.Ordinal);
+        return result.RestoreMap.Keys
+            .Where(token => !string.IsNullOrWhiteSpace(token) && translatedText.Contains(token, StringComparison.Ordinal))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
     }
 
-    private static string NormalizePlaceholderTag(string tag)
+    private static GlossaryApplyOptions CreateGlossaryApplyOptions(JobExecutionOptions options)
     {
-        var normalized = PlaceholderTagRegex().Replace(tag.Trim(), string.Empty);
-        return string.IsNullOrWhiteSpace(normalized) ? "term" : normalized;
+        return new GlossaryApplyOptions
+        {
+            ReplaceRawWithTags = options.ReplaceGlossaryRawWithTags,
+            RestoreTagsAfterTranslation = options.RestoreGlossaryTagsAfterTranslation
+        };
+    }
+
+    private static bool IsPathInsideWorkspace(ProjectWorkspace workspace, string path)
+    {
+        var workspaceRoot = Path.GetFullPath(workspace.RootPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var fullPath = Path.GetFullPath(path);
+        return fullPath.StartsWith(workspaceRoot, StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task SaveJobAsync(ProjectWorkspace workspace, TranslationJob job, CancellationToken cancellationToken)
@@ -792,6 +890,22 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
         ]);
     }
 
+    private static string BuildGlossaryDebugDetail(GlossaryApplyResult result)
+    {
+        var builder = new StringBuilder();
+        foreach (var match in result.Matches.Take(50))
+        {
+            builder.AppendLine($"APPLIED {match.StartIndex}:{match.Length} {match.RawText} -> {match.Token}");
+        }
+
+        foreach (var match in result.SkippedOverlaps.Take(50))
+        {
+            builder.AppendLine($"SKIPPED overlap {match.StartIndex}:{match.Length} {match.RawText}");
+        }
+
+        return builder.ToString();
+    }
+
     private static string TrimForDebug(string text)
     {
         var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Trim();
@@ -801,6 +915,21 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
     private static string GetJobPath(ProjectWorkspace workspace, Guid jobId)
     {
         return Path.Combine(workspace.RootPath, "work", "jobs", $"{jobId:N}.json");
+    }
+
+    private static string GetJobWorkRoot(ProjectWorkspace workspace, Guid jobId)
+    {
+        return Path.Combine(workspace.RootPath, "work", "jobs", jobId.ToString("N"));
+    }
+
+    private static string GetGlossarySnapshotPath(ProjectWorkspace workspace, Guid jobId)
+    {
+        return Path.Combine(GetJobWorkRoot(workspace, jobId), "glossary-snapshot.json");
+    }
+
+    private static string GetGlossaryApplyReportPath(ProjectWorkspace workspace, Guid jobId)
+    {
+        return Path.Combine(GetJobWorkRoot(workspace, jobId), "glossary-apply-report.jsonl");
     }
 
     private static string GetSegmentOutputRoot(ProjectWorkspace workspace, Guid jobId)
@@ -827,13 +956,6 @@ public sealed partial class FileSystemTranslationJobService : ITranslationJobSer
 
     [GeneratedRegex("^\\d+")]
     private static partial Regex LeadingNumberRegex();
-
-    [GeneratedRegex(@"[^A-Za-z0-9_-]")]
-    private static partial Regex PlaceholderTagRegex();
-
-    private sealed record PreTranslatedSegment(string Text, IReadOnlyList<GlossaryReplacement> Replacements);
-
-    private sealed record GlossaryReplacement(string Token, string TargetText);
 
     private sealed class JobRateLimiter
     {

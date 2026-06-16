@@ -27,4 +27,22 @@ public sealed record EpubExportOptions
     public bool RemoveFirstLineWhenUsedAsTitle { get; init; } = true;
 
     public bool IncludeEpub3Navigation { get; init; } = true;
+
+    public double BodyMarginTopPercent { get; init; } = 5;
+
+    public double BodyMarginRightPercent { get; init; } = 5;
+
+    public double BodyMarginBottomPercent { get; init; } = 5;
+
+    public double BodyMarginLeftPercent { get; init; } = 5;
+
+    public double LineHeight { get; init; } = 1.65;
+
+    public double ParagraphIndentEm { get; init; } = 1.5;
+
+    public double ParagraphSpacingEm { get; init; } = 0.35;
+
+    public double ChapterTitleFontSizeEm { get; init; } = 1.45;
+
+    public double ChapterTitleBottomMarginEm { get; init; } = 1.8;
 }

@@ -25,6 +25,14 @@ public sealed record TranslationJob
 
     public JobExecutionOptions ExecutionOptions { get; init; } = new();
 
+    public string? GlossarySnapshotPath { get; init; }
+
+    public string? GlossarySnapshotId { get; init; }
+
+    public string? GlossarySnapshotName { get; init; }
+
+    public int GlossarySnapshotEntryCount { get; init; }
+
     public int SegmentTargetTokens { get; init; } = 2500;
 
     public int SegmentMaximumTokens { get; init; } = 3500;

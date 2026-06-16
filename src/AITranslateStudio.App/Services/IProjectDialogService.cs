@@ -26,6 +26,10 @@ public interface IProjectDialogService
 
     string? ShowSaveDictionaryExportDialog();
 
+    string? ShowOpenGlossaryImportDialog();
+
+    string? ShowSaveGlossaryExportDialog(string defaultFileName);
+
     string? ShowSelectExportFolderDialog();
 
     string? ShowOpenCoverImageDialog();

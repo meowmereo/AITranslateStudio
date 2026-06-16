@@ -96,6 +96,33 @@ public sealed class FileSystemReviewServiceTests
     }
 
     [Fact]
+    public async Task LoadReviewQueueAsync_Should_CreateDraftsForNonNumericChapterNames()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var firstChapterPath = Path.Combine(root, "source", "chapters", "prologue.txt");
+            var secondChapterPath = Path.Combine(root, "source", "chapters", "extra.txt");
+            var job = await CreateCompletedMultiChapterJobAsync(root, firstChapterPath, secondChapterPath);
+            var service = new FileSystemReviewService(new FakeJobService([job]));
+
+            var queue = await service.LoadReviewQueueAsync(workspace);
+            var firstDraftText = await service.LoadDraftTextAsync(workspace, 1);
+            var secondDraftText = await service.LoadDraftTextAsync(workspace, 2);
+
+            queue.Should().HaveCount(2);
+            firstDraftText.Should().Be("Chapter one segment.");
+            secondDraftText.Should().Be("Chapter two segment.");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task LoadReviewQueueAsync_Should_NormalizeTranslatedChapterTitle()
     {
         var root = CreateProjectRoot();
@@ -475,6 +502,37 @@ public sealed class FileSystemReviewServiceTests
     }
 
     [Fact]
+    public async Task LoadReviewQueueAsync_Should_RecreateDeletedChapterFromNewerJob()
+    {
+        var root = CreateProjectRoot();
+
+        try
+        {
+            var workspace = CreateWorkspace(root);
+            var oldJob = await CreateCompletedJobAsync(root, "Old translation.");
+            oldJob = oldJob with { UpdatedAtUtc = DateTimeOffset.UtcNow.AddMinutes(-10) };
+            var service = new FileSystemReviewService(new FakeJobService([oldJob]));
+            await service.LoadReviewQueueAsync(workspace);
+            await service.DeleteReviewChapterAsync(workspace, 1);
+
+            var newJob = await CreateCompletedJobAsync(root, "New translation.");
+            newJob = newJob with { UpdatedAtUtc = DateTimeOffset.UtcNow.AddMinutes(10) };
+            service = new FileSystemReviewService(new FakeJobService([oldJob, newJob]));
+
+            var queue = await service.LoadReviewQueueAsync(workspace);
+            var draftText = await service.LoadDraftTextAsync(workspace, 1);
+
+            queue.Should().ContainSingle(chapter => chapter.ChapterNumber == 1);
+            draftText.Should().Be("New translation.");
+            File.Exists(Path.Combine(root, "reviews", "deleted", "chapter-0001.marker")).Should().BeFalse();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ClearReviewQueueAsync_Should_RemoveAllReviewArtifactsAndPreventAutoRecreate()
     {
         var root = CreateProjectRoot();
@@ -565,10 +623,15 @@ public sealed class FileSystemReviewServiceTests
         };
     }
 
-    private static async Task<TranslationJob> CreateCompletedMultiChapterJobAsync(string root)
+    private static Task<TranslationJob> CreateCompletedMultiChapterJobAsync(string root)
     {
         var firstChapterPath = Path.Combine(root, "source", "chapters", "0001.txt");
         var secondChapterPath = Path.Combine(root, "source", "chapters", "0002.txt");
+        return CreateCompletedMultiChapterJobAsync(root, firstChapterPath, secondChapterPath);
+    }
+
+    private static async Task<TranslationJob> CreateCompletedMultiChapterJobAsync(string root, string firstChapterPath, string secondChapterPath)
+    {
         await File.WriteAllTextAsync(firstChapterPath, "Source chapter one.");
         await File.WriteAllTextAsync(secondChapterPath, "Source chapter two.");
 
